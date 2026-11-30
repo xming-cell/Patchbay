@@ -1,14 +1,10 @@
 # PROGRESS
 
-> 只写三块，上限 60 行（`guard spec` 会拦）。已完成的事看 `git log` 和各卡的 `spec.md`。
+> 只写三块，上限 30 行（`guard spec` 会拦）。**当前状态只留最后一条**（新条顶掉旧条，不写按卡流水）；
+> 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 001 骨架已验收：后端 `/api/health` + 1 个测试；前端首页显示 `Health: ok`；`check.py` 全绿；CI 三平台接通。
-- v7 计划已定稿（2026-11-30）：全功能 Write/Edit/Bash、只保护全局 AI 配置、每会话常驻 Agent SDK client；
-  002 docs-only 已完成 §1–§6 + §8 修订；`plan.md`、`decision-log.md`、`frontend-plan.md`、`README.md` 已同步。
-- 003 SDK spike 已验收：常驻 client 两轮上下文、`interrupt()`、`resume`、`bypassPermissions`+`PreToolUse` deny、deny 规则写法、进程树、PyInstaller onedir 全部实测通过；结论在 `docs/spikes/chat-runtime.md` §9，ADR-020 已据此修订。
-  **尚未写新功能代码。**
-- 004 已开卡（2026-11-30）：`specs/004-registry-doctor/` 就绪，`specs/CURRENT` = 004；SDK 依赖、本地 API 加锁、厂商策略已拍板（ADR-021/022/023），可直接写代码。
+- 004 已开卡（2026-11-30）：`specs/004-registry-doctor/` 就绪，`specs/CURRENT` = 004；SDK 依赖、本地 API 加锁、厂商策略已拍板（ADR-021/022/023），可直接写代码。**尚未写新功能代码。**
 - 最后更新：2026-11-30
 
 ## 未决问题
