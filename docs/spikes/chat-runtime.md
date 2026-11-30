@@ -407,7 +407,7 @@ claude --help               # exit 0，见下表
 3. 退出 app / 杀进程后，`resume=session_id` 能接上；config dir 不同则明确失败。
 4. `~/.claude/settings.json`、`~/.claude.json`、CC Switch DB 在测试前后哈希不变；尝试让 agent 改它们时被拒绝。
 5. 停止后进程树无残留；SDK binary 打包后可用。
-## 9. 003：Agent SDK 常驻契约实测（进行中）
+## 9. 003：Agent SDK 常驻契约实测（已完成）
 
 > 2026-11-30 起；每完成一条 DoD 追加一小节，结论以本节为准。
 
@@ -434,3 +434,110 @@ uv run --with claude-agent-sdk==0.2.189 --python 3.12 python scripts/spikes/003_
 **结论**：PASS。SDK 自带 binary 可启动，不需要全局 Node/Claude。**注意**：wheel 下载约 170MiB，但安装后的 `claude.exe` 约 403MB；011 的 onedir 体积不能按 170MB 估算。
 
 **边界**：本次只 `connect()` / `disconnect()`，没有发 prompt，不消耗 token；`permission_mode="bypassPermissions"`、`setting_sources=["user"]`、`strict_mcp_config=True` 只是启动参数，实际工具/审批行为在 9.3 之后验证。
+
+### 9.2 本地 mock 与「轮次」模型（9.3–9.8 的测试床）
+
+**目的**：003 不选 provider，用确定性本地 Messages API mock 驱动 SDK，零 token、可复跑。
+
+**做法**：`scripts/spikes/003_sdk_spike.py` 内置 `MockApi`（`ThreadingHTTPServer`）：`/v1/messages` 按 SSE 回 `message_start` → `content_block_start` → `content_block_delta` → `content_block_stop` → `message_delta` → `message_stop`；`/v1/messages/count_tokens` 回 `{"input_tokens": 1234}`。`ANTHROPIC_BASE_URL` 指向它，`ANTHROPIC_API_KEY=sk-ant-003-probe`，每次新建临时 `CLAUDE_CONFIG_DIR`。
+
+**关键机制**：mock 一给 `end_turn` 文本，这一轮就结束。所以「一轮里连跑多个工具」不能靠一条脚本串起来——必须每个动作一次 `run_turn()`，脚本项 `{"tool": {...}}` 后跟 `{"text": "..."}`。第一版把 10 条动作串在一个 turn 里，只执行了第一个就收尾。
+
+**证据**：请求都走 `/v1/messages?beta=true`；messages 数组逐轮增长；`include_partial_messages=True` 时每条 SSE 都变成 `StreamEvent`。
+
+### 9.3 两轮对话上下文（DoD #3）
+
+**命令**：`uv run --with claude-agent-sdk==0.2.189 --python 3.12 python scripts/spikes/003_sdk_spike.py --mode t3`
+
+**证据**（同一个 `ClaudeSDKClient`，`connect()` 一次、`query()` 两次、不重连）：
+
+- 第二轮请求里同时出现第一轮 prompt `ORANGE-4471`、第一轮 assistant 文本 `TURN1-ALPHA-003` 和本轮 prompt；两次请求的 messages 条数 2 → 4。
+- `session_id` 全程 `e4cc2fba-fe4b-42ba-8dc9-07124abfac39` 不变。
+- 每轮消息序列：`SystemMessage(init)` → `SystemMessage(status)` →(`StreamEvent`×n)→ `AssistantMessage` →(`StreamEvent`×n)→ `ResultMessage`；`ResultMessage` 为 subtype `success`、`num_turns` 1、`stop_reason` `end_turn`。
+
+**结论**：PASS。常驻 client 满足「第二轮能引用第一轮内容」。
+
+### 9.4 interrupt（DoD #4）
+
+**做法**：mock `hold` 住 SSE 3 秒，`await client.interrupt()`。
+
+**证据**：收到 `UserMessage` 文本 `[Request interrupted by user]`；本轮 `ResultMessage` = subtype `error_during_execution`、`is_error` true、`num_turns` 2、`result` null；CLI 子进程仍活（reader child 1 个，pid 912）；紧接的下一轮 `query()` 正常返回 `AFTER-INTERRUPT-OK`（`success`）；被中断的轮不进下一轮 history（下一请求只有 2 条 messages）。
+
+**结论**：PASS。中断是轮级、不是会话级；007 收到 `error_during_execution` 要按「用户中断」渲染，不能当崩溃弹窗。
+
+### 9.5 resume（DoD #5）
+
+**做法**：t5a 起会话发 `ORANGE-9911` 后 `os._exit(0)`（不 disconnect）；t5b 用同 config dir + `resume=session_id` 接上。
+
+**证据**：t5a `session_id` `13dce809-5c93-4a24-b6da-2ce4602a2fde`；t5b 接上，请求 4 条 messages 且含 `ORANGE-9911`，`session_id` 不变；t5b 换新 config dir → `connect()` 抛
+
+```text
+ResultError: Claude Code returned an error result: No conversation found with session ID: 13dce809-5c93-4a24-b6da-2ce4602a2fde (exit code: 1)
+```
+
+（stderr 同文本）。
+
+**结论**：PASS。**对 007 关键**：resume 失败在 `connect()` 阶段抛，不在 query 阶段；UI 要显示「会话文件丢失 / 配置目录不匹配」，绝不偷偷新建会话顶替。
+
+### 9.6 bypassPermissions 与 PreToolUse 护栏（DoD #6）
+
+**命令**：`--mode t6`（guard hook 拦 `~/.claude/**` 与含 `.claude` 的 Bash）。
+
+**证据**：
+
+- `permission_mode="bypassPermissions"` 下 Write（`allowed.txt` 落盘）、Bash（`allowed-bash.txt` 落盘）、Edit（内容变 `003-edited`）全部成功——全功能不依赖审批 UI。
+- PreToolUse hook 对 `~/.claude/003-guard-probe.txt` 的 Write 返回 deny，模型侧看到 `<tool_use_error>PreToolUse:Write hook error: 003 guard: global AI config is protected</tool_use_error>`。
+- 含 `.claude` 的 Bash 同样 deny：`PreToolUse:Bash hook error: 003 guard: bash touches global AI config`。
+- hook 入参：`{"tool_name": "Write", "tool_input": {"file_path": ..., "content": ...}}`；Edit 带 `old_string` / `new_string` / `replace_all=false`。
+- 前后哈希不变：`~/.claude/settings.json` sha256 `86892c58d500d1d701a65f339b3dfad20ee5d2290f84b544890959771dddc1a5`，`~/.claude.json` `e7c5c58622826df219e90312430025613df8f3ef203d1405f1cac6636282945b`；探针文件未生成。
+
+**结论**：PASS。hook 是有效的防误改层；仍不是安全边界（见 9.9 #5）。
+
+### 9.7 disallowed_tools 规则匹配（DoD #7，推翻 §8.2 的写法）
+
+矩阵（guard 目录 `C:/Users/31484/AppData/Local/Temp/patchbay-003-t7work-*/guard`，每格独立一条规则、一次新 client）：
+
+| deny 规则 | Write 结果 | Edit 结果 |
+|---|---|---|
+| 无 | 成功（`written`） | — |
+| `Edit(C:/.../guard/**)` | **被拒** | **被拒** |
+| `Write(C:/.../guard/**)` | 成功 | 成功 |
+| `Edit(//C:/.../guard/**)`（双斜杠） | 成功 | — |
+| `Edit(guard/**)`（相对 cwd） | **被拒** | — |
+
+被拒文本：`<tool_use_error>File is in a directory that is denied by your permission settings.</tool_use_error>`
+
+**结论**：PASS，但 §8.2 写的 `Edit(//<abs>/.claude/**)` 在本机**不生效**——`//` 开头的前缀不匹配。正确写法是 `Edit(C:/Users/<user>/.claude/**)`（盘符 + 正斜杠）或相对路径。`Edit(path)` 确实覆盖全部写文件工具，`Write(path)` 不匹配任何调用（与 §8.2 一致）。007 生成规则用 `Edit(<盘符>:/.../**)`，且必须跑一遍真实 deny 再上，不能只信文档。
+
+### 9.8 进程树、停止与打包预检（DoD #8）
+
+**进程树**（`--mode t8`，psutil + `taskkill`）：
+
+- 正常生命周期：`connect()` 后只有 1 个 `claude.exe`（`...\_bundled\claude.exe --output-format stream-json --verbose -`），无子进程；`disconnect()` 后 survivors = 0。
+- agent 派生的分离进程：让 agent 用 Bash 跑 `powershell -NoProfile -Command "Start-Process -WindowStyle Hidden -FilePath ping -ArgumentList '-n','120','127.0.0.1'"`，得到 detached `ping.exe`。`disconnect()` 之后 ping **仍活**（survivors = 1）。
+- `taskkill /PID <claude_pid> /T /F` 之后 ping **仍活**（`/T` 只杀进程树，`Start-Process` 已把 ping 摘出树）。
+
+**结论**：disconnect 与 `taskkill /T` 都回收不了 agent 派生的分离进程。ADR-020 #4 的「Job Object kill-on-close 兜底」必须升格为硬要求：spawn CLI 时就把它放进带 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 的 Job Object，否则停止后必然残留。
+
+**PyInstaller onedir 预检**：
+
+- `uv run --with pyinstaller --with claude-agent-sdk==0.2.189 --python 3.12 pyinstaller --noconfirm --onedir --collect-all claude_agent_sdk main.py`（`main.py` 只 `import claude_agent_sdk`、打印 bundled cli 路径、跑 `claude.exe --version`）。
+- 构建成功；`dist/main/_internal/claude_agent_sdk/_bundled/claude.exe` 存在，**403,083,424 bytes**，与原包同大小；frozen 下 `claude.exe --version` 退出码 0 → `2.1.332 (Claude Code)`；`dist/main` 合计约 **429 MB**。
+- `--collect-all claude_agent_sdk` 能自动带上 binary，不需要手写 `cli_path` 回退；011 按 429MB+ 估体积。
+
+**cli_path 边界**（`--mode t2b`）：
+
+- 把 binary 复制到 `...\Temp\patchbay-003-t2b-*\中文 目录 003\claude agent 客户端.exe`（中文 + 空格）并用 `cli_path` 指向它 → 一轮对话成功（`ODD-PATH-OK`），路径不限制 ASCII。
+- `cli_path` 指不存在的文件 → `CLINotFoundError: Claude Code not found at: <path>`，错误文本自带路径，可直接展示给用户。
+
+### 9.9 小结（对 004 / 007 / 011 的约束）
+
+1. 常驻 client 全部跑通：两轮上下文、中断、resume、全功能 Write/Edit/Bash，v7 契约可按原设计实现。
+2. 中断是轮级（`error_during_execution`），会话不死，下一轮可复用。
+3. resume 失败在 `connect()` 抛；按「会话损坏」处理，不自动新建。
+4. deny 规则写 `Edit(<盘符>:/.../**)`；`//` 前缀不生效；规则必须有实测。
+5. PreToolUse hook 有效（实测哈希不变），但只是护栏，不是安全边界。
+6. **停止必须靠 Job Object**：disconnect / `taskkill /T /F` 都回收不了 agent 派生的分离进程。
+7. onedir 包约 429 MB；`--collect-all claude_agent_sdk` 够用，不必手工塞 binary。
+
+**本次未覆盖**（留给 007/009 的运行时测试）：resume 时 cwd 变化、并发 resume 同一 session、`interrupt()` 落在工具执行中（这里只测了流式输出中被中断）、`file_path` 为 `~` / 符号链接 / 大小写差异时的保护判定。

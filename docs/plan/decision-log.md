@@ -315,15 +315,15 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
 - 决定：
   1. 权限：默认 `permission_mode="bypassPermissions"`；Write / Edit / Bash 全开；不做审批 UI；不默认启用 `--restricted`。`can_use_tool` 只留给未来的可选危险命令确认。
   2. 保护对象：全局 AI 配置只读。至少包括 `~/.claude/**`、`~/.claude.json`、CC Switch DB、用户/系统 env、注册表与 PATH；app 自身只写 `%LOCALAPPDATA%\patchbay\**`。项目文件、其他普通文件、工作区外文件均可写。
-  3. 执行层：主防线是 SDK `PreToolUse` hook：Write/Edit 检查 `tool_input.file_path`，Bash 检查 `tool_input.command`，命中保护路径/命令返回 `permissionDecision="deny"`；hook 崩溃时 `on_failure="block"`。第二层是启动时生成的 `disallowed_tools` deny 规则（`Edit(//<abs>/.claude/**)` 这类绝对路径；注意 `Edit(path)` 才管所有写文件工具，`Write(path)` 不匹配）。第三层是应用自身 PathPolicy：配置、日志、导入、恢复都不写这些路径。
-  4. 运行时：每会话常驻一个 `ClaudeSDKClient`（`connect()` 起 CLI 子进程，多次 `query()`，`receive_response()` 逐轮读，`interrupt()` 停，`disconnect()` 关）；一 client 一 reader task + 锁；空闲 disconnect，下次 `resume`；同时活跃 client 限几个；停止先 `interrupt()`，超时 `taskkill /T /F`；Job Object kill-on-close 兜底。跨 app 重启进程会死，靠 `resume=session_id` 接上。
+  3. 执行层：主防线是 SDK `PreToolUse` hook：Write/Edit 检查 `tool_input.file_path`，Bash 检查 `tool_input.command`，命中保护路径/命令返回 `permissionDecision="deny"`；hook 崩溃时 `on_failure="block"`。第二层是启动时生成的 `disallowed_tools` deny 规则：`Edit(<盘符>:/.../.claude/**)` 这类绝对路径（003 实测：`//` 开头的 `Edit(//C:/...)` **不生效**，相对路径 `Edit(guard/**)` 生效；`Edit(path)` 才管所有写文件工具，`Write(path)` 不匹配任何调用；规则必须跑一遍真实 deny 才算数）。第三层是应用自身 PathPolicy：配置、日志、导入、恢复都不写这些路径。
+  4. 运行时：每会话常驻一个 `ClaudeSDKClient`（`connect()` 起 CLI 子进程，多次 `query()`，`receive_response()` 逐轮读，`interrupt()` 停，`disconnect()` 关）；一 client 一 reader task + 锁；空闲 disconnect，下次 `resume`；同时活跃 client 限几个；停止先 `interrupt()`，超时 `taskkill /T /F`；**spawn 时就必须把 CLI 放进带 `JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE` 的 Job Object**——003 实测 `disconnect()` 与 `taskkill /PID <cli> /T /F` 都回收不了 agent 用 `powershell Start-Process` 派生的分离进程，Job Object 不是兜底而是唯一可靠手段。跨 app 重启进程会死，靠 `resume=session_id` 接上。
   5. 配置：`CLAUDE_CONFIG_DIR=%LOCALAPPDATA%\patchbay\claude`；`setting_sources=["user"]`；`strict_mcp_config=True`；启动时清掉继承的 `ANTHROPIC_*` / `CLAUDE_*`，按 Profile 注入；不写 `~/.claude`、`~/.claude.json`、CC Switch DB、注册表/PATH。
   6. 安装：用 `claude-agent-sdk` 自带的 Claude Code binary（0.2.189 win_amd64 wheel 约 170MiB；安装后 `_bundled/claude.exe` 约 403MB（约 384MiB）），不要求全局 Node/Claude；版本锁 `uv.lock`；PyInstaller onedir + `--collect-all claude_agent_sdk` 或显式 `cli_path`；可选系统 CLI 只作覆盖/诊断。
   7. 会话：`history.db` 是 UI 真相；存 `cli_session_id`、`config_root`、`cwd`、`cli_version`、`profile_snapshot`、`guard_policy`；resume 失败只读，不偷偷新建。
 - 理由：用户要的是「能干活」而不是「只读演示」；SDK 常驻同时解决连续对话、流式、工具调用和中断。全局 AI 配置保护是用户唯一的硬边界，必须独立于「工作区限制」实现；`--restricted` 会把所有文件工具锁进工作区并移除 Bash，正好违反「别的文件随便改」，所以不做默认。
 - 代价 / 风险：
   - 权限规则和 hook 不是安全边界：Bash 里跑脚本仍可绕过；原生 Windows 没有 Claude Code 的 OS sandbox。护栏只防误改，不承诺防恶意；测试用前后哈希验证，不宣称「绝对安全」。
-  - SDK 自带 binary 让安装包大约多 400MB（wheel 压缩后约 170MiB）；PyInstaller 打包要验证 binary 路径。
+  - SDK 自带 binary 让安装包大约多 400MB（wheel 压缩后约 170MiB）；003 实测 onedir 产物约 429MB，`--collect-all claude_agent_sdk` 能把 `_bundled\claude.exe` 带进 `_internal`，frozen 下 `--version` 正常。
   - 每个常驻 client 有内存开销，必须限制并发、空闲回收。
   - 全功能意味着 agent 能改工作区外普通文件；UI 首次打开项目要明确提示「只打开信任的项目」。
-- 状态：accepted as v7 default；取代 ADR-019 #1（只读）、#7（每轮子进程）、#8（全局 Node/Claude 安装）；ADR-019 #2–#6 的配置/认证/模型/CLI 结论保留，但 #2 的 `--setting-sources user` 改由 SDK `setting_sources=["user"]` 实现；#6 的 CLI 能力探测保留给系统 CLI 覆盖项。落地卡 002/003/004/007/008/009/010/011。
+- 状态：accepted as v7 default（003 spike 已实测复核：常驻两轮上下文、`interrupt()`、`resume`、`bypassPermissions` + `PreToolUse` deny、deny 规则写法、进程树、onedir 打包，结论见 `docs/spikes/chat-runtime.md` §9；据此修订 #3 规则写法与 #4 Job Object 为硬要求）。取代 ADR-019 #1（只读）、#7（每轮子进程）、#8（全局 Node/Claude 安装）；ADR-019 #2–#6 的配置/认证/模型/CLI 结论保留，但 #2 的 `--setting-sources user` 改由 SDK `setting_sources=["user"]` 实现；#6 的 CLI 能力探测保留给系统 CLI 覆盖项。落地卡 002/003/004/007/008/009/010/011。

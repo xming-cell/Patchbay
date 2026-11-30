@@ -117,7 +117,7 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 - 线框、状态、tokens 全部在 `docs/plan/frontend-plan.md`。
 ## 9. 里程碑与任务卡
 
-已完成：**001 骨架**、**002 运行时契约**。当前：**003 Agent SDK 常驻契约 spike**。
+已完成：**001 骨架**、**002 运行时契约**、**003 Agent SDK 常驻 spike**。当前：**004 Tool / Profile Registry + Doctor**。
 
 | 编号 | 卡名 | 产出 / DoD | 依赖 | 预估 |
 |---|---|---|---|---|
