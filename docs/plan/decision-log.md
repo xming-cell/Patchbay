@@ -2,7 +2,7 @@
 
 一条决策一条 ADR。只记**为什么**，不记怎么做（怎么做在代码和 `plan.md` 里）。
 改主意不删旧条目，在条目末尾加「（已推翻 → ADR-NNN）」。
-v3 重写日期：2026-11-26。ADR-005 起是本轮对话的决策；ADR-002 的部分内容已被调整。
+v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/017 是工具 / 多 Profile / 历史继续；ADR-005/006/014/015 已按新决策补注。
 
 ## ADR-001 为什么用 uv + pnpm
 - 背景：后端与前端各有一套工具链，需要可复现的锁文件与 CI 缓存。
@@ -39,6 +39,7 @@ v3 重写日期：2026-11-26。ADR-005 起是本轮对话的决策；ADR-002 的
   产品定位改为「本机开发环境驾驶舱」：工具链、Provider 接入、环境变量、进程/端口/全局包、命令面板、对话。
 - 理由：用户真正想要的是「看清本机环境 + 直接跑起来」，不是再做一个 CC Switch；竞品强不妨碍它作为练手项目。
 - 代价：原 F-01～F-14、19 卡全部作废；v1 范围重切；进程/端口/包/命令面板推到 v1.1。
+- （已调整 → ADR-014：CC Switch 仅作可选只读导入；→ ADR-016：多份配置作为 Profile 导入，不压平。）
 
 ## ADR-006 不写工具原生配置，Provider 只注入子进程
 - 背景：写 `~/.claude/settings.json` / `~/.codex/config.toml` 需要 diff、备份、原子写、回滚、冲突检测；
@@ -48,6 +49,7 @@ v3 重写日期：2026-11-26。ADR-005 起是本轮对话的决策；ADR-002 的
   app 自己的 `config.yaml` 只存 Provider Registry 和本机设置。
 - 理由：这是「只影响本次对话」的最小侵入方式；不需要写配置的权限，也不会弄坏用户原有环境。
 - 代价：app 外启动的终端不会使用这个 Provider；没有「一键切换全局配置」；Provider 选择只对 app 内对话生效。
+- （已补充 → ADR-014：读取全局配置作为默认，但子进程隔离；仍不写原生配置；存储格式用 config.json，不是 config.yaml。→ ADR-016：Provider 概念拆成 Tool + Profile。）
 
 ## ADR-007 CLI 对话优先，不做 API chat
 - 背景：用户明确要 VS Code 里 Claude Code 插件式的体验；API chat 要自己重写 agent loop、工具调用、
@@ -108,3 +110,185 @@ v3 重写日期：2026-11-26。ADR-005 起是本轮对话的决策；ADR-002 的
   双击 setup → Doctor 绿灯 → 选示例仓库 → 发一句话 → 看到流式/tool cards → 停止 → 重开能看到历史。
 - 理由：这个剧本同时覆盖安装、Provider、Doctor、CLI 进程、流式、L3 历史，是最小可演示闭环。
 - 代价：安装器和打包必须进 v1；不能只交一个开发模式能跑的仓库；需要两台机器手动验收。
+
+## ADR-014 配置隔离：全局只读、app 自有、子进程私有
+
+- 背景：用户要求把终端 / 其他工具的 Claude Code 配置与 Patchbay 使用的配置分开，避免 app 写配置污染别处；
+  同时保留「本地默认读取」和「CC Switch 导入」。本机三套来源已经在打架：~/.claude/settings.json、
+  ~/.claude.json、CC Switch 的 cc-switch.db 与 OS env 各有一份 provider / model / effort；直接读一个字段
+  会静默覆盖另一份。
+- 决定：
+  1. 全局只读：~/.claude/settings.json、~/.claude.json、CC Switch DB 和 OS env 只读，不写、不删、不 setx。
+  2. app 自有：只写 %LOCALAPPDATA%\patchbay\config.json；密钥进 Windows Credential Manager / DPAPI，
+     配置和日志只存 key_ref，不存明文。
+  3. 子进程私有：启动 Claude Code 时设 CLAUDE_CONFIG_DIR=%LOCALAPPDATA%\patchbay\claude；
+     环境变量走白名单，不继承终端的 ANTHROPIC_*；注入 ANTHROPIC_BASE_URL、ANTHROPIC_AUTH_TOKEN
+     （或 ANTHROPIC_API_KEY）、ANTHROPIC_MODEL、CLAUDE_CODE_EFFORT_LEVEL；加 --setting-sources user；
+     每会话用 --settings 指向 %LOCALAPPDATA%\patchbay\sessions\<id>\settings.json；需要时再加
+     --strict-mcp-config + --mcp-config。全局文件不动。
+  4. CC Switch 导入：只读、可选、手动刷新；不做运行时依赖，不写回；schema 漂移时以手动添加保底。
+  5. 本机默认：settings.json 的值只作为默认 / 兜底；app store 保存后优先；提供「重新读取本机配置」。
+  6. 来源可见：每个生效字段在配置抽屉里显示 source（本机 / CC Switch / 自有 / 会话覆盖 / 默认）；
+     冲突不静默合并，显示两边值和本次采用值。
+- 理由：读可以广，写必须窄。只读 + 自有 store + 子进程私有环境，既保留「本机默认」和 CC Switch 导入，
+  又不会和 CC Switch 抢 settings.json，也不会改掉用户所有终端的配置。
+- 代价 / 待验证：
+  - ~/.claude.json 是独立的 9130 bytes 全局文件，CLAUDE_CONFIG_DIR 是否把它带走需要 spike；
+    不带走时，v1 只保证 settings.json 与子进程 env 的隔离。
+  - OAuth 私有目录没有可复制凭据；v1 以 token / API key 为主，OAuth 用私有登录或复制凭据。
+  - plugins / skills 不会自动跟着私有目录走；只复制白名单，不整目录复制。
+  - CC Switch 内部 schema 会漂移；导入失败时不让用户卡死，手动添加始终可用。
+  - 用户不能「一键切换所有终端」；这是有意的边界，换来不污染。
+- 状态：accepted；补充 ADR-005（CC Switch 仅可选只读导入）、ADR-006（读全局默认，但子进程隔离，仍不写原生配置）与 ADR-017（历史目录独立，不读全局会话；多 Profile 见 ADR-016）。
+
+## ADR-015 前端 IA v4：左导航 + AI 工作台，历史放右上角
+
+- 背景：用户否定了「顶部导航 + 总览 + 模型页」的驾驶舱首屏，要求：左侧导航；删总览；「模型」改名「AI」；
+  模型列表和 CC Switch 对齐；配置直接读 CC Switch；右侧对话；输入框下方放文件 / 模型 / 模型强度；
+  右上角放查看配置 / 新建对话 / 历史。历史明确不放左导航，放右上角，为后续功能留位。
+- 决定：
+  1. 左导航 56px 图标 rail，可展开 200px；一级只有 AI 和环境变量，设置放底部；不再有总览页。
+  2. 路由：/ 重定向 /ai；/ai 三栏（rail / 服务商 280px / 对话）；/env；/history 从右上角进入；
+     /styleguide 开发自检；/system 留 v1.1。删除独立 /providers，Provider 管理收进 AI 页。
+  3. 右上角固定三个动作：查看配置（抽屉）、新建对话（主按钮）、历史（进 /history）。历史不占左导航，
+     后续搜索 / 导出 / 对比 / 继续对话都从这里长。
+  4. 命名：一级叫 AI；紧邻对话的列叫「服务商」；输入框下拉才叫「模型」；强度叫「推理强度」。
+  5. 输入区：@文件只插入 @相对路径，不做上传、不复制文件；模型切换写会话覆盖；强度显示生效值 + 来源。
+  6. 配置抽屉显示 source map 和冲突；首跑状态（CLI / provider / 配置无效）必须有下一步，不能空白聊天。
+  7. tokens 继续用 frontend-plan.md 第三章；新增 rail / provider / topbar / composer 布局变量；
+     px 与 hex 只允许在 tokens.css。
+- 理由：对话是主任务，总览只是入口；服务商不是模型，分开命名才不会把 Provider 和 model 混为一谈；
+  历史是上下文动作，放右上角既不抢一级导航，又给后续功能留空间。
+- 代价：
+  - AI 页承载服务商、配置、首跑、历史入口，组件和状态比四页驾驶舱更密；窄屏要收成下拉 / 抽屉。
+  - 删总览后，工具链和 Doctor 必须塞进首跑横幅与服务商详情，信息密度更高。
+  - /history 是独立路由但入口在右上角，导航高亮要单独处理。
+  - 这不是最终视觉；tokens 和线框先落地，截图复盘后再调。
+- 状态：accepted，已由 ADR-016 / ADR-017 调整：服务商列改工具；配置为多 Profile；历史可继续，且只读 app 自有目录。落地卡 004、006、009、010。
+## ADR-016 工具 / 配置分层：Tool → Profile → Model，CC Switch 多配置不压平
+
+- 背景：用户确认 v1 只做 Claude Code，Codex 等后续再加，可扩展性优先；同时 CC Switch 可以存多份
+  `app_type='claude'` 配置。v4 的「服务商」一列只有一个 Provider，导入多份配置会被压成一份，用户无法
+  在端点之间切，历史和会话也无法还原当时用的是哪一份。
+- 决定：
+  1. 一级列表改叫 **工具**（Tool），只显示代码里已实现的 adapter；v1 只有 Claude Code，Codex /
+     DeepSeek Harness 等 adapter 写完再出现，不摆「敬请期待」空壳，也不做搜索 / 添加按钮。
+  2. 工具下面允许 **多份 Profile（配置）**：name、base_url、auth_ref、default_model、default_effort、
+     extra_env、source、source_id、is_default。UI 叫「配置」，不叫「服务商」；模型只是 Profile 的一个字段。
+  3. `[配置]` 管理 Profile 列表、默认配置、测试、编辑、删除、手动添加、CC Switch 多选导入；工具行只显示
+     logo + 名称 + 选中态，不显示配置状态；未测试 / 失败 / 异常只在 `[配置]` 显示。
+  4. 新对话默认用默认 Profile；输入区的模型下拉按 Profile 分组（`DeepSeek 官方 · v4.1`），选中即选定
+     「配置 + 模型」。首条消息发出后锁定 Profile / 模型 / 强度；要换就新建对话。
+  5. 会话落盘时保存 `profile_id` + `profile_snapshot`（base_url、model、effort、名称），不保存 token；
+     历史继续用快照，不跟当前默认走；原 Profile 被删 / token 失效时只读，不偷偷换配置。
+  6. CC Switch 导入只读：按工具过滤 `app_type`，预览多选，按 provider id 做 `source_id` 去重；token 进
+     Windows Credential Manager；不写回 CC Switch，不自动覆盖用户改过的字段。
+- 理由：CC Switch 的多份配置是用户资产，不能导入时丢信息；Tool → Profile 两层也让 Codex 以后只加一个
+  ToolAdapter + 自己的 Profile 列表，不改对话 / 历史 / 配置页的主结构。
+- 代价：
+  - 数据模型多一层，004 / 007 / 009 的验收都要改；配置页从「单表单」变成列表 + 编辑。
+  - 会话中途换配置会有 session 兼容问题；v1 选择「首条消息后锁定」，以后再用 `--fork-session` 做分支。
+  - 多份 Profile 的 token 管理、导入去重、默认选择都需要测试。
+- 状态：accepted；落地卡 004（Tool / Profile Registry）、006（工具列）、009（配置 / 模型选择）、010（历史快照）。
+
+## ADR-017 历史自有目录 + v1 继续对话，不读全局历史
+
+- 背景：用户要求历史对话不读取别的地方的对话，而是在另一个目录单开这个软件自己的历史，软件只读这个
+  目录；同时尽量不污染全局。另一个需求是「继续输入」必须在 v1 实现，不能只做只读回放。
+- 决定：
+  1. 数据根：`%LOCALAPPDATA%\patchbay`；历史 `history\history.db`（SQLite，索引 + 消息）；CLI 私有
+     `claude\`（`CLAUDE_CONFIG_DIR`）；每会话 `sessions\<id>\settings.json`；日志 `logs\`。
+     支持 `PATCHBAY_DATA_DIR` 覆盖根目录，便于测试 / 便携。
+  2. 读：历史列表 / 搜索 / 回放只查 app 自有 `history.db`；resume 只读同一根下的私有 `claude\`。
+     不扫描 `~/.claude/projects`、`~/.claude/history.jsonl`、`~/.claude.json` 或 CC Switch 的会话。
+  3. 写：运行时只写 `%LOCALAPPDATA%\patchbay\**`；不写 `~/.claude`、`~/.claude.json`、CC Switch DB、
+     注册表、PATH、用户 / 系统环境变量。`~/.claude/settings.json` 只读作默认值，读完生成 app 私有配置。
+  4. 每条 Conversation 存 `tool_id / profile_id / profile_snapshot / cwd / cli_session_id / status`；
+     `history.db` 是 UI 的真相，CLI session 文件只负责模型上下文。
+  5. v1 实现继续：每轮从 stream-json `system/init` 捕获 `session_id`；继续时用同 cwd、同工具、原 Profile
+     起新进程：`claude -p --resume <id> --output-format stream-json ...`，只发新输入，不重复灌历史。
+  6. per-session 锁；运行中禁用继续；崩溃后 stale lock 检测；session 文件丢失 / 损坏 / CLI 版本不兼容时
+     标记「只能查看」，不偷偷新建 session。配置变更后的分支以后用 `--fork-session`。
+  7. 不做全局历史导入；以后最多做显式「选择文件导入」，默认关闭，不自动扫描。
+- 理由：历史变成 app 自己的数据，才不受用户是否用 Claude Code、全局配置是否变化影响；也能保证「继续」
+  用的是当时那份配置和模型，不会把别的工具的会话混进来。
+- 代价 / 待验证：
+  - `CLAUDE_CONFIG_DIR` 是否连 `~/.claude.json` 一起隔离，需要 002 用 mtime / hash 实测；不隔离时要用
+    子进程私有 `HOME` 或明确接受残留，不能口头承诺「零污染」。
+  - `-p --resume` 实际行为、session 文件位置、`--setting-sources user` 是否挡住项目配置，都要 spike。
+  - OAuth 私有目录没有现成凭据；v1 token / API key 优先，OAuth 要私有登录或复制凭据。
+  - SQLite 需要 `user_version` 迁移、启动备份、损坏时只读提示；删除会话要同时删 app 记录和私有 session 文件。
+- 状态：accepted；落地卡 002（隔离 + resume spike）、004（Profile）、007 / 008（session_id / resume）、
+  009（Chat UI）、010（历史 + 继续）。
+
+## ADR-018 配置所有权：读 / 导入 / 启用 / 写全局是四个动作
+
+- 背景：用户问「已经读取了本地配置，是不是就不能继续导入或新建配置；能否让软件写自己的配置，
+  在软件内启用，而不写全局」。v4 / v5 文档里「默认读取」「导入」「启用」「写 settings.json」容易被读成
+  同一条链路；本机三套来源（`~/.claude/settings.json`、`~/.claude.json`、CC Switch DB / OS env）已经打架，
+  必须把「谁是输入、谁是真相、谁被改」写死。
+- 决定：
+  1. 读（read）：`~/.claude/settings.json`、`~/.claude.json`、CC Switch DB / settings、OS env 全部只读；
+     读到的值只是「候选 / 默认 / 来源证据」，不等于已启用，也不自动写入 app store。
+  2. 导入（import）：用户选中的本机配置或 CC Switch provider 复制成 app 内 Profile 快照
+     （name、base_url、auth_ref、default_model、default_effort、extra_env、source、source_id）；
+     token 只进 Credential Manager；导入是单向快照，不建立 live link，不自动同步；重复导入按 source_id
+     去重，由用户确认覆盖。
+  3. 启用（enable）：只决定「新对话用哪份 Profile」，不改任何全局文件；已有对话继续用创建时的
+     `profile_snapshot`，不跟当前默认走。v1 的文案统一叫「用于新对话 / 设为默认」。
+  4. 写全局（write global）：v1 明确不做；不写 `settings.json`、`.claude.json`、`cc-switch.db`、注册表、
+     PATH、User / Machine env；不调用 `setx`。终端里直接运行 `claude` 的行为不受 Patchbay 影响。
+  5. 子进程契约：`CLAUDE_CONFIG_DIR=%LOCALAPPDATA%\patchbay\claude`；env 白名单；不继承终端
+     `ANTHROPIC_*`；按 Profile 注入 `ANTHROPIC_BASE_URL`、`ANTHROPIC_AUTH_TOKEN` /
+     `ANTHROPIC_API_KEY`、`ANTHROPIC_MODEL`、`CLAUDE_CODE_EFFORT_LEVEL`；`--setting-sources user`；
+     每会话 `--settings %LOCALAPPDATA%\patchbay\sessions\<id>\settings.json`；token 不进 argv / settings 文件。
+  6. 真相层级：已有会话用 `profile_snapshot`；新对话用用户选中的 Profile；没有选中时用 app 默认
+     Profile；没有默认时才用本机 settings.json 作为「本机」候选（只读）并提示保存；本机候选不自动落成
+     Profile，也不静默覆盖已有 Profile。配置抽屉必须显示每个字段的 source 和冲突。
+  7. CC Switch 只读：按 `app_type` 过滤，预览多选，`source_id` 去重；不写回；schema 迁移 / 读取失败时
+     手动添加保底；不把 CC Switch 当运行时依赖。
+  8. 命名：产品名统一 **Patchbay**（原 CC Hub）；数据根 `%LOCALAPPDATA%\patchbay`；环境变量
+     `PATCHBAY_DATA_DIR`；仓库尚无发布版，不做 `cc-hub` 兼容迁移；GitHub 仓库已叫 patchbay，不在本次改。
+- 理由：把「读」与「写」解耦，才能同时保留本机默认读取和 CC Switch 导入，又不和 CC Switch 抢
+  settings.json；把「启用」限定在子进程，用户 terminal 的 Claude Code 不会被悄悄改掉；Profile 快照让
+  历史继续可复现。
+- 代价 / 待验证：
+  - 用户不能从 Patchbay 一键改所有终端的配置；这是有意的边界。
+  - 本机配置变化不会自动进入 app；需要显式「重新读取本机配置」，并显示差异。
+  - `--setting-sources user` 是否排除项目 `.claude/settings.json` / 项目 hooks；`--settings` 与全局
+    user settings 的合并优先级；`CLAUDE_CONFIG_DIR` 是否隔离 `~/.claude.json`；OAuth 私有目录凭据；
+    都进 002 spike。
+  - 私有 config dir 会丢全局 MCP / plugins / skills / 用户 CLAUDE.md；v1 只复制白名单，不整目录复制；
+    是否允许用户显式继承要另拍板。
+- 状态：accepted；落地卡 002、004、006、007、008、009、010；补充 ADR-014（读全局默认、子进程隔离）、
+  ADR-016（Profile 分层）、ADR-017（历史快照 / resume）。
+
+## ADR-019 v1 运行时边界：只读、user-only、Token-only
+
+- 背景：v1 同时想做只读 plan、Doctor tool use、可编辑审批、OAuth/订阅、项目 settings 和全局 MCP/plugins；
+  这些不是同一档能力。002 前必须把 v1 的运行时契约写死，否则 002 会变成产品实现，007/009 也会反复改。
+- 决定：
+  1. 权限：v1 只读 `plan`；只允许 Read / Grep / Glob；Bash / Write / Edit / WebFetch 不开放；不做逐次审批 UI。
+     Doctor 的 tool use 用临时文件 + Read 验证；失败就标「不支持」，不为测试放开写权限。
+  2. 配置：v1 只用 `--setting-sources user`；不加载项目 `.claude/settings.json`、项目 hooks、项目 MCP；
+     项目 `CLAUDE.md` 是否仍被读取由 002 实测，UI 必须说明。v1.1 再评估 `user,project` 开关。
+  3. 扩展：v1 不继承全局 MCP / plugins / skills / commands / agents / statusline；`--strict-mcp-config`
+     + 空配置挡项目 MCP；只提供可选的「复制用户 CLAUDE.md」。
+  4. 认证：v1 只支持 `auth_kind=api_key|auth_token|none`；OAuth / 订阅登录延后；Profile 存 auth_kind +
+     auth_ref；CC Switch 按 env key 映射，冲突让用户选。
+  5. 模型 / 强度：Profile 增加 `model_map`（main/opus/sonnet/haiku/small_fast/subagent）和显式 `effort`；
+     CC Switch 的 `modelSettings` 原样进 `extra_env`，不压平；v1 UI 只暴露主模型 + 强度。
+  6. CLI：启动时解析绝对路径，记录 `--version`；用 `--help` 探测 `--resume` / `--settings` /
+     `--setting-sources` / `--permission-mode`；wrapper 警告；stream-json 未知事件忽略，fixture 契约测试。
+  7. 进程与本地 API：每轮独立 `claude -p` 子进程；Windows Job Object + kill-on-close；本地 API 随机端口 +
+     启动 token + Origin/Host 校验 + WebSocket 首帧鉴权 + 单实例。
+  8. 安装：检测优先、缺什么装什么、安装前显示命令 / 版本 / 来源；卸载不自动删全局 Node / Claude；
+     代理 / TLS 白名单；代码签名在公开发布前必须有。
+- 理由：v1 的目标是「可演示的对话工作台」，不是完整 agent IDE。权限 UI、项目配置合并、OAuth、扩展继承
+  任意一个都会把 002/007 拖成平台工程；先把只读对话跑通，v1.1 再逐项开放。
+- 代价：
+  - 不能跑 Bash / 改文件；v1 是「读代码 + 对话」，不是完整 coding agent。
+  - 用户全局 MCP / plugins / CLAUDE.md 默认不生效，可能觉得工具变弱，必须显式说明。
+  - 项目级规则不生效，仓库行为可能和终端 Claude Code 不同。
+  - 订阅用户不能直接用，必须 API key / token。
+- 状态：accepted as v1 default；002 验证后如与事实冲突，修订本 ADR，不静默改实现。

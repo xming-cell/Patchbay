@@ -1,22 +1,25 @@
-# CC Hub
+# Patchbay
 
-本机开发环境驾驶舱：看清 Node / npm / Claude Code 和 Provider 状态，在浏览器里直接和 Claude Code 对话。
-不写工具原生配置；Provider 只注入本次 CLI 子进程；环境变量只读，修改交给 Windows 原生对话框。
+本机 Claude Code 工作台：选工具和配置，在浏览器里直接对话；配置和历史都放在 Patchbay 自己的目录里。
+不写工具原生配置；Profile 只注入本次 CLI 子进程；环境变量只读，修改交给 Windows 原生对话框。
 
-> 当前状态：v3 计划已重写，**尚未实现新功能**。仓库里目前只有 001 骨架（后端 `/api/health` + 前端首页）。
+> 当前状态：v6 计划已收窄，**尚未实现新功能**。仓库里目前只有 001 骨架（后端 `/api/health` + 前端首页）。
 > 计划见 `docs/plan/plan.md`，决策见 `docs/plan/decision-log.md`，前端三章见 `docs/plan/frontend-plan.md`。
 
 ## v1 目标
 
 - 工具链检测：Node / npm / Claude Code 的版本、路径、缺失项。
-- Provider 接入：只接原生 Anthropic 兼容端点，保存 `base_url` / `model` / `key_ref`，Doctor 测对话、流式、tool use、长上下文。
-- 对话：选 Provider + 目录，启动 Claude Code CLI，流式展示，可停止；v1 先只读 `plan` 模式。
+- Profile 接入：只接原生 Anthropic 兼容端点，保存 `base_url` / `auth_kind` / `auth_ref` / `model_map` / `effort`；Doctor 测对话、流式、只读 tool use、长上下文。
+- 对话：选 Profile + 目录，启动 Claude Code CLI，流式展示，可停止；v1 只读 `plan`，不做审批 UI。
 - 环境变量：User / Machine 只读列表，PATH 拆条，密钥打码；提供「打开 Windows 环境变量」按钮和教程。
-- 历史：本软件自己的 L3 会话记录，只读回放。
+- 历史：本软件自己的 SQLite 会话记录；回放 + 继续对话，不读全局历史。
 - 交付：Windows 上可双击的 exe + Setup 向导 + 手动 E2E。
 
-v1 不做：写工具原生配置、杀进程/卸载、进程/端口/全局包面板、API 直连聊天、逐次权限审批。
-这些在 `plan.md` 的 v1.1 / v1.2 里。
+v1 不做：写工具原生配置、OAuth/订阅登录、MCP/plugins/项目 settings 继承、杀进程/卸载、
+进程/端口/全局包面板、API 直连聊天、逐次权限审批。这些在 `plan.md` 的 v1.1 / v1.2 里。
+
+运行时边界（ADR-019）：只读 `plan`；只加载 user 设置；不继承全局 MCP/plugins；只支持 Token/API key；
+每轮独立子进程；Doctor 的 tool use 用临时文件做只读验证。
 
 ## 开发环境
 
