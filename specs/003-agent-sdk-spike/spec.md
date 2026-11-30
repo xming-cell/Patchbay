@@ -12,15 +12,15 @@
 
 做完一项就把 `[ ]` 改成 `[x]`。第一条固定不变。
 
-- [x] `uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
-- [x] `claude-agent-sdk==0.2.189` 可在临时环境导入；`ClaudeSDKClient` 能启动自带 binary；记录 Python / OS / SDK / binary 版本与路径
-- [ ] 同一 client 连续两轮对话，第二轮能引用第一轮内容；记录消息类型与 `session_id`
-- [ ] `interrupt()` 后进程仍活，下一轮正常返回；记录中断前后 `ResultMessage` / 异常
-- [ ] 杀进程/退出后 `resume=session_id` 能接上；不同 config dir 明确失败；记录错误原文
-- [ ] `permission_mode="bypassPermissions"` 下 Write/Edit/Bash 可用；`PreToolUse` hook 对受保护路径返回 deny，目标文件哈希不变；记录 hook 输入/输出
-- [ ] `disallowed_tools` 的绝对路径 deny 规则至少一条生效；`Edit(path)` 与 `Write(path)` 的匹配差异有实测
-- [ ] 停止后进程树无残留（`psutil` / `taskkill /T /F`）；PyInstaller onedir + `--collect-all claude_agent_sdk` 或 `cli_path` 打包预检有结论
-- [ ] 结论回写 `docs/spikes/chat-runtime.md` §9 与 ADR-020（如需修订）；不写产品 UI
+- [x] 1,`uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
+- [x] 2,`claude-agent-sdk==0.2.189` 可在临时环境导入；`ClaudeSDKClient` 能启动自带 binary；记录 Python / OS / SDK / binary 版本与路径
+- [ ] 3,同一 client 连续两轮对话，第二轮能引用第一轮内容；记录消息类型与 `session_id`
+- [ ] 4,`interrupt()` 后进程仍活，下一轮正常返回；记录中断前后 `ResultMessage` / 异常
+- [ ] 5,杀进程/退出后 `resume=session_id` 能接上；不同 config dir 明确失败；记录错误原文
+- [ ] 6,`permission_mode="bypassPermissions"` 下 Write/Edit/Bash 可用；`PreToolUse` hook 对受保护路径返回 deny，目标文件哈希不变；记录 hook 输入/输出
+- [ ] 7,`disallowed_tools` 的绝对路径 deny 规则至少一条生效；`Edit(path)` 与 `Write(path)` 的匹配差异有实测
+- [ ] 8,停止后进程树无残留（`psutil` / `taskkill /T /F`）；PyInstaller onedir + `--collect-all claude_agent_sdk` 或 `cli_path` 打包预检有结论
+- [ ] 9,结论回写 `docs/spikes/chat-runtime.md` §9 与 ADR-020（如需修订）；不写产品 UI
 
 ## 范围
 
