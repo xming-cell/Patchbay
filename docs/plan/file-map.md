@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 4 张卡、85 行。
+> 覆盖 4 张卡、87 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -23,8 +23,9 @@
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
 | backend/src/app/api/profiles.py（待建） | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
 | backend/src/app/core/config.py | 001 | 新建 | 应用配置读取 |
-| backend/src/app/core/config.py | 004 | 修改 | 应用设置里加数据根与 CC Switch DB 路径 |
+| backend/src/app/core/config.py（待建） | 004 | 新建 | 应用设置里加数据根与 CC Switch DB 路径 |
 | backend/src/app/core/errors.py（待建） | 004 | 新建 | `AppError` + 全局 handler（rules/backend 要求的第一次建） |
+| backend/src/app/core/local_auth.py（待建） | 004 | 新建 | `runtime.json` 写 token/端口、单实例、Bearer 校验依赖（ADR-021） |
 | backend/src/app/core/paths.py（待建） | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
@@ -39,6 +40,7 @@
 | backend/tests/test_config_store.py（待建） | 004 | 新建 | 缺失/损坏/并发/原子写 |
 | backend/tests/test_doctor.py（待建） | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |
+| backend/tests/test_local_auth.py（待建） | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
 | backend/tests/test_profiles_api.py（待建） | 004 | 新建 | 每个端点的 httpx 用例 + 错误体形状 |
 | backend/tests/test_registry.py（待建） | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |
 | backend/tests/test_resolver.py（待建） | 004 | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |

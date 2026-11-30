@@ -15,7 +15,8 @@
 | backend/src/app/main.py | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
 | backend/src/app/core/errors.py（待建） | 新建 | `AppError` + 全局 handler（rules/backend 要求的第一次建） |
 | backend/src/app/core/paths.py（待建） | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
-| backend/src/app/core/config.py | 修改 | 应用设置里加数据根与 CC Switch DB 路径 |
+| backend/src/app/core/config.py（待建） | 新建 | 应用设置里加数据根与 CC Switch DB 路径 |
+| backend/src/app/core/local_auth.py（待建） | 新建 | `runtime.json` 写 token/端口、单实例、Bearer 校验依赖（ADR-021） |
 | backend/src/app/schemas/profile.py（待建） | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
 | backend/src/app/repositories/config_store.py（待建） | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
 | backend/src/app/repositories/secrets.py（待建） | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
@@ -32,6 +33,7 @@
 | backend/tests/test_resolver.py（待建） | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |
 | backend/tests/test_doctor.py（待建） | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
 | backend/tests/test_profiles_api.py（待建） | 新建 | 每个端点的 httpx 用例 + 错误体形状 |
+| backend/tests/test_local_auth.py（待建） | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
 | frontend/src/api/profiles.ts（待建） | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
 | frontend/src/stores/profiles.ts（待建） | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
 | frontend/src/views/ConfigView.vue（待建） | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |

@@ -170,19 +170,17 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 4. 30 分钟搞不定就停，按 `AGENTS.md` 第 6 条写 `PROGRESS.md`「未决问题」。
 ## 13. 待拍板
 
+已拍板（详见 `decision-log.md`）：D-2 权限边界 ADR-020、D-3 key 存哪 ADR-014/021、D-4 打包与签名 PyInstaller（011）、
+D-10 数据根目录、D-11 历史保留、D-12 本地 API 安全 ADR-021、D-13 SDK 依赖与 claude.exe ADR-022、D-14 厂商策略 ADR-023。
+
 | 编号 | 问题 | 默认 | 改动影响 |
 |---|---|---|---|
-| D-1 | 第一家国产 Anthropic 兼容 provider | 先选一家明确支持 Messages API 的 | 不支持则加 LiteLLM，+2 卡 |
-| D-2 | v1 权限边界 | 已定：全功能文件访问；只保护全局 AI 配置；无审批 UI；不做 `--restricted` 默认 | 已并入 002/003；可选安全模式后置 |
-| D-3 | key 存哪 | 配置只存 `key_ref`；密钥进 Windows Credential Manager / DPAPI | 存明文要加加密 / 脱敏卡 |
-| D-4 | exe 打包工具 | PyInstaller | 换 Tauri / Electron 则前端重做 |
+| D-1 | 第一家实测跑分最高的国产 provider | 不绑定厂商；示例值用 DeepSeek；四项跑分排序等 011 后再定 | 跑分落后只换示例，不动架构 |
 | D-5 | 进程 / 端口 / 包 / 命令面板 | v1.1 | 提前则 +4 卡 / +4 人日 |
 | D-6 | L2 全局历史 | 不读、不导入 | 做则 +1.5 卡，并破坏隔离 |
 | D-7 | UI 语言 | 中文 | — |
 | D-8 | OAuth 与私有目录 | v1 先 token / API key；OAuth 在私有目录登录一次或复制凭据 | 不复制则订阅用户多一步登录 |
 | D-9 | 会话中途换 Profile / 模型 | 首条消息后锁定；换配置开新对话 | 允许中途换要处理 session 兼容与 fork |
-| D-10 | 数据根目录 | `%LOCALAPPDATA%\patchbay`，支持 `PATCHBAY_DATA_DIR` 覆盖 | 便携模式要另做迁移 / 备份 |
-| D-11 | 历史保留策略 | 不自动删；手动清空 / 导出 | 自动清理要加保留天数与磁盘配额 |
 ## 14. 风险与对策
 
 | 风险 | 对策 |
@@ -197,4 +195,6 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 | 全局 AI 配置被 agent 改写 | PreToolUse 护栏 + 生成的 `disallowed_tools` + 应用层 PathPolicy；测试前后哈希；不承诺防恶意绕过 |
 | `.cmd` shim、进程树、UTF-8 | 003/007/008 用绝对 exe + psutil 进程树 + 显式 encoding；假 SDK 测试 |
 | exe 打包后 SDK binary / 路径变化 | 011 用 onedir + collect-all，打包产物跑 5 分钟剧本，不用开发模式验收 |
+| 成本失控：Doctor / 对话烧钱 | 只手动触发；单次 Doctor ≤4 请求 / ≤90s / 失败重试 ≤1；结果带 TTL 缓存；用量进 010 历史 |
+| 「朋友零安装」落空 | 用 SDK 自带 `claude.exe`（ADR-022）；首跑向导只要求填一个 key；不装 Node / Claude（012 验证） |
 | 个人项目范围膨胀 | 新需求先进第 13 节；本文件超 200 行就砍；单卡 > 2 天先拆 |

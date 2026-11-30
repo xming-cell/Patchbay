@@ -68,6 +68,7 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   `npm install -g @anthropic-ai/claude-code`；不做内置 Node、不做私有 runtime。
 - 理由：与「驾驶舱」定位一致；朋友装完后，其他终端也能用同一个 Node/Claude；卸载简单。
 - 代价：需要 UAC/管理员；全局 Node 版本冲突和 PATH 污染要由 app 展示和文档兜底；不能保证隔离。
+- 状态：**已被 ADR-022 修订**——v7 起用 SDK 自带的 `claude.exe`，不要求全局 Node / 全局 Claude；本条的「全局安装」只保留为可选覆盖与诊断项。
 
 ## ADR-009 国产模型只接 Anthropic 兼容端点，先不做通用转换
 - 背景：朋友没有 Claude 账号；国产模型更现实。Claude Code 说 Anthropic Messages API；
@@ -327,3 +328,64 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   - 每个常驻 client 有内存开销，必须限制并发、空闲回收。
   - 全功能意味着 agent 能改工作区外普通文件；UI 首次打开项目要明确提示「只打开信任的项目」。
 - 状态：accepted as v7 default（003 spike 已实测复核：常驻两轮上下文、`interrupt()`、`resume`、`bypassPermissions` + `PreToolUse` deny、deny 规则写法、进程树、onedir 打包，结论见 `docs/spikes/chat-runtime.md` §9；据此修订 #3 规则写法与 #4 Job Object 为硬要求）。取代 ADR-019 #1（只读）、#7（每轮子进程）、#8（全局 Node/Claude 安装）；ADR-019 #2–#6 的配置/认证/模型/CLI 结论保留，但 #2 的 `--setting-sources user` 改由 SDK `setting_sources=["user"]` 实现；#6 的 CLI 能力探测保留给系统 CLI 覆盖项。落地卡 002/003/004/007/008/009/010/011。
+
+## ADR-021 本地 API 安全：只绑本机、每次启动换 token、单实例单端口
+
+- 背景：前端与后端之间要开一个 localhost HTTP 服务；Doctor 会真调模型（真扣费），而本机任何进程、
+  以及任何网页（通过浏览器向 `127.0.0.1` 发请求）都能打这个端口。只绑 `127.0.0.1` 挡得住外网，
+  挡不住同机程序与恶意网页（CSRF / DNS rebinding）。
+- 决定：
+  1. 只绑 `127.0.0.1`，不监听 `0.0.0.0` / `::`；不申请防火墙规则，也不提供「允许局域网访问」开关。
+  2. 每次启动生成随机 Bearer token（`secrets.token_urlsafe(32)`），写进
+     `%LOCALAPPDATA%\patchbay\runtime.json`（`pid` / `port` / `token` / `started_at`），正常退出时删除；
+     前端从该文件取 token，不硬编码、不写 `localStorage`、不注入到 `index.html`。
+  3. 所有 `/api/**` 校验 `Authorization: Bearer <token>`，失败返回 401 `{code:"unauthorized"}`；
+     静态资源不校验（前端由同一服务托管，同源）。
+  4. CORS 只允许同源与 `http://127.0.0.1:<port>`，禁止 `*`。
+  5. 单实例：命名 Mutex `Local\PatchbayApp`；第二个实例若发现 `runtime.json` 里的 pid 仍活着，
+     就复用该端口并退出，不新起服务。
+  6. 端口：优先 `17420`–`17429` 依次试，全被占则交回系统分配（`bind(0)`）；实际端口写回 `runtime.json`，
+     前端不假设端口。
+- 理由：`127.0.0.1` 只解决「外网进不来」；token + 随机端口 + 同源 CORS 三件套加起来不到半天，
+  而 Doctor 是直接花钱的路径，敞着门的代价远大于这点成本。
+- 代价 / 不承诺：不防「同一 Windows 用户下的恶意进程」——它能读同一个 `runtime.json`，属于信任边界内，
+  文档不宣称绝对安全；异常退出残留的 `runtime.json` 由下次启动的 pid 探测兜底。
+- 落地：004（T9 增加 token 校验；新增 `backend/src/app/core/local_auth.py` + `test_local_auth.py`）。
+
+## ADR-022 SDK 进正式依赖 + 用 SDK 自带的 claude.exe，不要求全局 Node / Claude（修订 ADR-008）
+
+- 背景：004 的 Doctor 必须验证 007 真正会走的通道，否则测的是另一条路；003 用
+  `uv run --with claude-agent-sdk==0.2.189` 的临时环境不可复现（CI、011 打包都要重来）。
+  003 同时实测出 SDK 自带 `_bundled\claude.exe`，与 ADR-008「用户自己装全局 Node + Claude」冲突。
+- 决定：
+  1. `claude-agent-sdk==0.2.189` 进 `backend/pyproject.toml` 正式依赖并锁进 `backend/uv.lock`；
+     004 起 Doctor 走 SDK，「Doctor 改走 `claude -p` 子进程」的替代方案作废。
+  2. 运行时用 SDK 自带的 Claude Code 可执行文件；`cli_path` 只作为可选的系统 CLI 覆盖与诊断项。
+     安装器不再执行 `npm install -g @anthropic-ai/claude-code`，也不要求用户先装 Node。
+  3. 「零安装」成为产品前提：用户机器上没有 Node、没有 Claude Code、没有 Claude 账号也应能跑起来
+     （前提是有一个 Anthropic 兼容的 key，或本机已有可识别的配置，见 ADR-023）。
+- 理由：Doctor 的价值在于「测真实通道」，不可复现的临时依赖会让 CI 与打包结论失真；
+  SDK 自带 binary 顺带解决了「朋友的电脑没 Node」这个分发阻塞。
+- 代价：安装体积变大（win_amd64 wheel 约 170MiB，解压后 `claude.exe` 约 403MB；003 实测 PyInstaller
+  onedir 产物约 429MB）；升级 SDK 等于升级 Claude Code，需在 011 用 onedir + `--collect-all claude_agent_sdk`
+  验证并保留回滚方案。
+- 状态：accepted；**修订 ADR-008**（全局 Node / 全局 Claude 安装部分作废，保留「不做私有 runtime」的判断）。
+  落地：004（依赖 + Doctor）、007（常驻 client 用同一 binary）、011（打包）。
+
+## ADR-023 Provider 策略：产品不绑定厂商，首跑只读识别本机已有配置，示例默认 DeepSeek（补充 ADR-009）
+
+- 背景：用户明确「产品不绑任何一家；默认就用本机已经配好的那套；硬要选一家就 DeepSeek」。
+  ADR-009 只定了「只接原生 Anthropic 兼容端点」，没定「默认给谁」。
+- 决定：
+  1. 产品不带内置厂商清单、不硬编码默认 provider、不做「一键切某云」的营销位；Profile 只由三条路产生：
+     **本机识别（只读）**、**CC Switch 导入（只读）**、**手动新建**。
+  2. 首次启动不预置任何 Profile：识别到可导入项就列成清单让用户勾选，识别不到就空列表 + 手动新建引导，
+     绝不偷偷造一份「默认 Profile」。
+  3. 文档与示例值需要「一家」时用 DeepSeek 的 Anthropic 兼容端点：只出现在示例与测试夹具里，
+     不进代码默认值、不作为 fallback。
+  4. 「能不能用」由 Doctor 四项分级判定（对话 / 流式 / tool use / 长上下文），不采信厂商宣称的「兼容」。
+- 理由：用户机器已有配置时「零输入可用」体验最好；产品替用户选云厂商会同时引入价格、合规、可用性三类麻烦；
+  DeepSeek 作为示例只是「有个能抄的具体值」，不构成绑定。
+- 代价：全新机器首次打开是空列表，需要首跑向导（建议新开 012）；跨机器迁移靠导出 / 导入。
+- 落地：004（CC Switch 导入、不预置默认）、005（环境变量页只读展示现有 `ANTHROPIC_*`，作为「本机识别」入口）、
+  首跑向导卡（待开，建议 012）。
