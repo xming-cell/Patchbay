@@ -270,17 +270,33 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
 - 决定：
   1. 权限：v1 只读 `plan`；只允许 Read / Grep / Glob；Bash / Write / Edit / WebFetch 不开放；不做逐次审批 UI。
      Doctor 的 tool use 用临时文件 + Read 验证；失败就标「不支持」，不为测试放开写权限。
-  2. 配置：v1 只用 `--setting-sources user`；不加载项目 `.claude/settings.json`、项目 hooks、项目 MCP；
-     项目 `CLAUDE.md` 是否仍被读取由 002 实测，UI 必须说明。v1.1 再评估 `user,project` 开关。
-  3. 扩展：v1 不继承全局 MCP / plugins / skills / commands / agents / statusline；`--strict-mcp-config`
-     + 空配置挡项目 MCP；只提供可选的「复制用户 CLAUDE.md」。
+  2. 配置：v1 只用 `--setting-sources user`；不加载项目 `.claude/settings.json`、项目 hooks、项目 MCP，
+     项目 `CLAUDE.md` 同样不加载（002 §2 实测，2026-11-30）。UI 必须说明项目指令不生效；v1.1 再评估 `user,project` 开关。
+     补充（002 §4）：这里的 `user` 必须是 app 自有 `CLAUDE_CONFIG_DIR`；若加载真实 `~/.claude/settings.json`，
+     其 `env` 会覆盖进程注入的 BASE_URL / MODEL / EFFORT，并可能再叠加一个鉴权 header。
+  3. 扩展：v1 不继承全局 MCP / plugins / skills / commands / agents / statusline；`CLAUDE_CONFIG_DIR` 私有目录会把
+     `~/.claude.json` 一并迁入私有目录，全局 MCP 因此不读（002 §3 实测）；再固定 `--strict-mcp-config`，只允许
+     `--mcp-config` 显式注入的 MCP，无显式配置时 MCP 全关，且不影响 settings / hooks / CLAUDE.md。只提供可选的
+     「复制用户 CLAUDE.md」。
   4. 认证：v1 只支持 `auth_kind=api_key|auth_token|none`；OAuth / 订阅登录延后；Profile 存 auth_kind +
-     auth_ref；CC Switch 按 env key 映射，冲突让用户选。
-  5. 模型 / 强度：Profile 增加 `model_map`（main/opus/sonnet/haiku/small_fast/subagent）和显式 `effort`；
-     CC Switch 的 `modelSettings` 原样进 `extra_env`，不压平；v1 UI 只暴露主模型 + 强度。
-  6. CLI：启动时解析绝对路径，记录 `--version`；用 `--help` 探测 `--resume` / `--settings` /
-     `--setting-sources` / `--permission-mode`；wrapper 警告；stream-json 未知事件忽略，fixture 契约测试。
-  7. 进程与本地 API：每轮独立 `claude -p` 子进程；Windows Job Object + kill-on-close；本地 API 随机端口 +
+     auth_ref + base_url。CC Switch 按 env key 映射：Token → `Authorization: Bearer`，API key → `x-api-key`；
+     两种同时存在时 CLI 会同时发两个 header（002 §4 实测），导入必须让用户二选一；`*_MODEL_NAME` 只作展示名，
+     不导入。子进程在 app 自有 `CLAUDE_CONFIG_DIR` 下启动，避免用户 settings 再注入凭据。
+  5. 模型 / 强度：Profile 增加 `model_map`（main/opus/sonnet/haiku/fable/small_fast/subagent）和显式 `effort`。
+     优先级（002 §4 实测）：模型 `--model` > settings.env.ANTHROPIC_MODEL > 进程 ANTHROPIC_MODEL > settings.model；
+     强度 settings.env.CLAUDE_CODE_EFFORT_LEVEL > 进程 env > `--effort` > `modelSettings[实际模型 ID].effortLevel`
+     > 模型默认；顶层 `effortLevel` 在 2.1.332 未生效。CC Switch `modelSettings` 以类型化 `model_settings`
+     保存并按实际模型 ID 匹配，不塞进 `extra_env` 字符串；v1 UI 只暴露主模型 + 强度。
+  6. CLI：启动时解析绝对路径（优先 npm 全局 `node_modules/@anthropic-ai/claude-code/bin/claude.exe`；
+     只有 `.cmd` 时用 `cmd.exe /d /s /c`），记录 `--version`；用 `--help` 探测 `--resume` / `--fork-session` /
+     `--session-id` / `--settings` / `--setting-sources` / `--permission-mode` / `--tools` / `--strict-mcp-config`，
+     缺能力拒绝只读模式；wrapper 告警；Node 不能直接 spawn 裸 `claude` / `.cmd`（ENOENT / EINVAL，002 §5 实测）；
+     stream-json 未知事件忽略，fixture 契约测试。
+  7. 进程与本地 API：每轮独立 `claude -p` 子进程；取消用 `--input-format stream-json` +
+     `control_request(interrupt)`，等 result 后关 stdin，超时再 `taskkill /T /F`；Windows Job Object + kill-on-close
+     兜底（002 §6 实测：只杀父进程会留下 detached 孙进程）。per-session 锁（session_id + PID + 启动时间 + 心跳，
+     stale 清理），同一 session 禁止并发 resume；session 文件在 `CLAUDE_CONFIG_DIR/projects/<munged-cwd>/<id>.jsonl`，
+     munged 目录有损，不能靠目录名反推 cwd；显式 resume 可跨 cwd，但 v1 固定 workspace cwd；本地 API 随机端口 +
      启动 token + Origin/Host 校验 + WebSocket 首帧鉴权 + 单实例。
   8. 安装：检测优先、缺什么装什么、安装前显示命令 / 版本 / 来源；卸载不自动删全局 Node / Claude；
      代理 / TLS 白名单；代码签名在公开发布前必须有。
@@ -291,4 +307,23 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   - 用户全局 MCP / plugins / CLAUDE.md 默认不生效，可能觉得工具变弱，必须显式说明。
   - 项目级规则不生效，仓库行为可能和终端 Claude Code 不同。
   - 订阅用户不能直接用，必须 API key / token。
-- 状态：accepted as v1 default；002 验证后如与事实冲突，修订本 ADR，不静默改实现。
+- 状态：accepted as v1 default；002 §2 已修订 #2/#3（项目 CLAUDE.md 同被 user 排除；`--strict-mcp-config` 只保留 `--mcp-config`）；002 §4–§6 已修订 #4/#5/#6/#7（双 header、settings env 覆盖进程 env、model/effort 优先级、CLI spawn、并发锁与 interrupt）；§3 已由前序会话完成，本次未重复测试。
+
+## ADR-020 v7 运行时：全功能文件访问、SDK 常驻、只保护全局 AI 配置
+
+- 背景：用户明确 v1 不需要只读；agent 应像终端里的 Claude Code 一样能改文件、跑命令。用户唯一不能接受的是改动「别的地方的 AI 配置」——`~/.claude/settings.json`、`~/.claude.json`、CC Switch DB、系统 env/注册表/PATH 等；项目文件和其他普通文件完全允许。v6 的只读 plan 与每轮 `claude -p` 同时被推翻。
+- 决定：
+  1. 权限：默认 `permission_mode="bypassPermissions"`；Write / Edit / Bash 全开；不做审批 UI；不默认启用 `--restricted`。`can_use_tool` 只留给未来的可选危险命令确认。
+  2. 保护对象：全局 AI 配置只读。至少包括 `~/.claude/**`、`~/.claude.json`、CC Switch DB、用户/系统 env、注册表与 PATH；app 自身只写 `%LOCALAPPDATA%\patchbay\**`。项目文件、其他普通文件、工作区外文件均可写。
+  3. 执行层：主防线是 SDK `PreToolUse` hook：Write/Edit 检查 `tool_input.file_path`，Bash 检查 `tool_input.command`，命中保护路径/命令返回 `permissionDecision="deny"`；hook 崩溃时 `on_failure="block"`。第二层是启动时生成的 `disallowed_tools` deny 规则（`Edit(//<abs>/.claude/**)` 这类绝对路径；注意 `Edit(path)` 才管所有写文件工具，`Write(path)` 不匹配）。第三层是应用自身 PathPolicy：配置、日志、导入、恢复都不写这些路径。
+  4. 运行时：每会话常驻一个 `ClaudeSDKClient`（`connect()` 起 CLI 子进程，多次 `query()`，`receive_response()` 逐轮读，`interrupt()` 停，`disconnect()` 关）；一 client 一 reader task + 锁；空闲 disconnect，下次 `resume`；同时活跃 client 限几个；停止先 `interrupt()`，超时 `taskkill /T /F`；Job Object kill-on-close 兜底。跨 app 重启进程会死，靠 `resume=session_id` 接上。
+  5. 配置：`CLAUDE_CONFIG_DIR=%LOCALAPPDATA%\patchbay\claude`；`setting_sources=["user"]`；`strict_mcp_config=True`；启动时清掉继承的 `ANTHROPIC_*` / `CLAUDE_*`，按 Profile 注入；不写 `~/.claude`、`~/.claude.json`、CC Switch DB、注册表/PATH。
+  6. 安装：用 `claude-agent-sdk` 自带的 Claude Code binary（0.2.189 win_amd64 wheel 约 178MB），不要求全局 Node/Claude；版本锁 `uv.lock`；PyInstaller onedir + `--collect-all claude_agent_sdk` 或显式 `cli_path`；可选系统 CLI 只作覆盖/诊断。
+  7. 会话：`history.db` 是 UI 真相；存 `cli_session_id`、`config_root`、`cwd`、`cli_version`、`profile_snapshot`、`guard_policy`；resume 失败只读，不偷偷新建。
+- 理由：用户要的是「能干活」而不是「只读演示」；SDK 常驻同时解决连续对话、流式、工具调用和中断。全局 AI 配置保护是用户唯一的硬边界，必须独立于「工作区限制」实现；`--restricted` 会把所有文件工具锁进工作区并移除 Bash，正好违反「别的文件随便改」，所以不做默认。
+- 代价 / 风险：
+  - 权限规则和 hook 不是安全边界：Bash 里跑脚本仍可绕过；原生 Windows 没有 Claude Code 的 OS sandbox。护栏只防误改，不承诺防恶意；测试用前后哈希验证，不宣称「绝对安全」。
+  - SDK 自带 binary 让安装包大约多 170MB；PyInstaller 打包要验证 binary 路径。
+  - 每个常驻 client 有内存开销，必须限制并发、空闲回收。
+  - 全功能意味着 agent 能改工作区外普通文件；UI 首次打开项目要明确提示「只打开信任的项目」。
+- 状态：accepted as v7 default；取代 ADR-019 #1（只读）、#7（每轮子进程）、#8（全局 Node/Claude 安装）；ADR-019 #2–#6 的配置/认证/模型/CLI 结论保留，但 #2 的 `--setting-sources user` 改由 SDK `setting_sources=["user"]` 实现；#6 的 CLI 能力探测保留给系统 CLI 覆盖项。落地卡 002/003/004/007/008/009/010/011。

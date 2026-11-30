@@ -1,7 +1,7 @@
-# 前端计划：IA / 线框 / tokens（v6）
+# 前端计划：IA / 线框 / tokens（v7）
 
-> v6 · 2026-11-30：工具列表（logo）、工具下多 Profile、历史「继续此对话」；历史只读 app 自有目录。
-> v1 运行时边界：只读 plan / Token 或 API key / user-only；配置抽屉显示未加载的项目设置与扩展。
+> v7 · 2026-11-30：工具列表（logo）、工具下多 Profile、历史「继续此对话」；历史只读 app 自有目录。
+> v1 运行时边界：全功能 Write/Edit/Bash / Token 或 API key / user-only；只保护全局 AI 配置；配置抽屉显示未加载的项目设置与扩展。
 > 三章放同一份文件，是因为一个页面从上到下的决策要能在一屏里看见彼此。
 > 顺序固定且不能跳：**IA（要什么）→ 线框（放哪）→ tokens（长什么样）**。
 > 上游：`docs/plan/plan.md` 第 3、6、8 节。落地卡：004（Tool / Profile）、006（壳 + 左导航）、
@@ -95,7 +95,7 @@ v1 只有 `/ai`、`/env`、`/history`、`/styleguide` 可达；`/system` 在导�
 - 编辑配置：名称、Base URL、Model、Effort、鉴权方式、token（只写不回显）、来源、测试连接、保存、设为默认。
 - 来源徽标只有四种：`本机`、`CC Switch`、`手动`、`会话覆盖`；token 只显示「已保存 / 缺失」。
 - 生效值：在编辑页底部用只读行展示当前工具的解析结果和 source；冲突显示两边值和采用值。
-- 只读边界：v1 只加载 user 设置，不加载项目 settings / hooks / MCP，不继承全局 plugins / skills；抽屉里明确写。
+- 配置边界：v1 只加载 user 设置，不加载项目 settings / hooks / MCP，不继承全局 plugins / skills；抽屉里明确写。
 - 固定一句：「本页只写 Patchbay 自己的配置；不写 `~/.claude`、CC Switch DB、系统环境变量。」
 
 **历史页与继续**
@@ -189,13 +189,13 @@ Profile 五态（只在 `[配置]` 显示）：
 - **只读历史**：历史从「回放」升级为「可继续」；但只读 app 自有目录，不读全局。
 - **「模型」一级词**：一级叫 AI；工具列叫工具；输入框下拉才叫模型。
 
-## 1.7 v1 运行时边界（ADR-019）
+## 1.7 v1 运行时边界（ADR-020）
 
-- 权限：只读 `plan`；只显示 Read/Grep/Glob；不渲染审批按钮；Bash/Write/Edit 不出现。
-- 配置：只加载 user 设置；配置抽屉明确写「项目 settings / hooks / MCP 未加载」。
-- 扩展：不继承全局 MCP/plugins/skills；提供「复制用户 CLAUDE.md」开关，默认关闭。
+- 权限：全功能 Write/Edit/Bash；不渲染审批按钮；只保护全局 AI 配置（`~/.claude`、`~/.claude.json`、CC Switch DB、env/注册表/PATH），普通文件全开。
+- 配置：只加载 user 设置；配置抽屉明确写「项目 settings / hooks / MCP / CLAUDE.md 未加载」。
+- 扩展：不继承全局/用户 MCP/plugins/skills；MCP 默认全关（需要时用 `--mcp-config` 显式注入）；提供「复制用户 CLAUDE.md」开关，默认关闭。
 - 认证：只支持 Token / API key；首跑不提供 OAuth 登录。
-- 安装：检测优先；安装按钮先显示命令 / 版本 / 来源，用户确认后才执行。
+- 安装：SDK 自带 binary；系统 CLI 只作覆盖；安装按钮先显示版本 / 来源，用户确认后才执行。
 
 ---
 
@@ -384,7 +384,7 @@ Profile 五态（只在 `[配置]` 显示）：
 7. **工具行不显示配置状态点；未测试 / 失败 / 异常只在 `[配置]` 显示。**
 8. **首条消息后 Profile / 模型 / 强度锁定；历史继续使用会话保存的 Profile 快照，不跟当前默认走。**
 9. **CLI / Profile / 配置无效时，AI 页必须显示首跑状态，不能渲染空白聊天框。**
-10. **v1 不渲染权限审批 / Bash / Write / Edit 入口；只读 `plan`；项目 settings / MCP / plugins 在配置抽屉标「未加载」。**
+10. **v1 不渲染权限审批入口；Bash / Write / Edit 全开；只保护全局 AI 配置；项目 settings / MCP / plugins 在配置抽屉标「未加载」。**
 
 ## 3.6 组件只做三个（v1）
 

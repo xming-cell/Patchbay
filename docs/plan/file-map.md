@@ -11,9 +11,9 @@
 | .gitignore | 001 | 新建 | 忽略 `.venv` / `node_modules` / `*.db` / `.env` |
 | AGENTS.md | 001 | 新建 | 硬性约定：命令、读取顺序、开卡/收卡、零例外 |
 | PROGRESS.md | 001 | 新建 | 当前状态 / 未决问题 / 下一步，上限 60 行 |
-| PROGRESS.md | 002 | 修改 | 002 开卡状态与下一步 |
+| PROGRESS.md | 002 | 修改 | v7 当前状态与下一步 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
-| README.md | 002 | 修改 | v6 范围与限制 |
+| README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
@@ -22,13 +22,13 @@
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |
 | backend/uv.lock | 001 | 新建 | 依赖锁文件 |
 | docs/plan/decision-log.md | 001 | 新建 | ADR 决策日志 |
-| docs/plan/decision-log.md | 002 | 修改 | ADR-019：v1 运行时边界 |
+| docs/plan/decision-log.md | 002 | 修改 | ADR-019 CLI 契约 + ADR-020 v7 运行时边界 |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
-| docs/plan/frontend-plan.md | 002 | 修改 | 只读 / user-only / BYO key 的 UI 说明 |
+| docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/plan.md | 001 | 新建 | 总计划、里程碑、覆盖矩阵、待拍板（替代 test-plan.md） |
-| docs/plan/plan.md | 002 | 修改 | v6 收窄 v1 范围与 002 DoD |
-| docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 运行时实验的命令、证据与结论 |
+| docs/plan/plan.md | 002 | 修改 | v7 全功能/SDK 常驻/全局 AI 配置保护 |
+| docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |
 | frontend/package.json | 001 | 新建 | 前端依赖与脚本（type-check / lint / vitest） |
 | frontend/src/App.vue | 001 | 新建 | 根组件 |

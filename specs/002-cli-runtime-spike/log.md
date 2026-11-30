@@ -4,17 +4,17 @@
 
 | 文件 | 动作 | 作用（一句话） |
 |---|---|---|
-| docs/spikes/chat-runtime.md | 新建 | 六项 CLI 运行时实验的命令、证据与结论 |
-| docs/plan/decision-log.md | 修改 | ADR-019：v1 运行时边界 |
-| docs/plan/plan.md | 修改 | v6 收窄 v1 范围与 002 DoD |
-| docs/plan/frontend-plan.md | 修改 | 只读 / user-only / BYO key 的 UI 说明 |
-| README.md | 修改 | v6 范围与限制 |
-| PROGRESS.md | 修改 | 002 开卡状态与下一步 |
+| docs/spikes/chat-runtime.md | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |
+| docs/plan/decision-log.md | 修改 | ADR-019 CLI 契约 + ADR-020 v7 运行时边界 |
+| docs/plan/plan.md | 修改 | v7 全功能/SDK 常驻/全局 AI 配置保护 |
+| docs/plan/frontend-plan.md | 修改 | v7 权限/配置边界的 UI 说明 |
+| README.md | 修改 | v7 范围与限制 |
+| PROGRESS.md | 修改 | v7 当前状态与下一步 |
 
 ## 本卡消耗
 
 | 项 | 值 |
 |---|---|
-| 输入 / 输出 token | 待记录 |
-| 工具调用次数 | 待记录 |
+| 输入 / 输出 token | 输入 ~60k / 输出 ~15k（估算） |
+| 工具调用次数 | ~70（估算） |
 | 会话数 | 1 |
