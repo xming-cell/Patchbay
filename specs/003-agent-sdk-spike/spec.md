@@ -1,0 +1,62 @@
+# 003 — Agent SDK 常驻契约 spike
+
+> 开卡日期：2026-11-30 ｜ 文件地图：`log.md`
+
+## 背景与目标
+
+1. 002 已定 v7 运行时边界：全功能 Write/Edit/Bash、每会话常驻 `ClaudeSDKClient`、只保护全局 AI 配置。但 002 只验证了 CLI 层；003 要验证 Python SDK 能否支撑这套边界，避免 007 写完才发现 SDK 行为对不上。
+2. 产出 `docs/spikes/chat-runtime.md` §9：安装/启动、两轮上下文、`interrupt()`、`resume`、私有 config dir、`PreToolUse` 保护、进程树、打包预检；不写产品 UI。
+3. 结论回写 ADR-020 / `plan.md`；003 不把 SDK 落成 backend 依赖，用 `uv run --with` 临时环境，007 再锁 `uv.lock`。
+
+## 验收标准（DoD）
+
+做完一项就把 `[ ]` 改成 `[x]`。第一条固定不变。
+
+- [ ] `uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
+- [ ] `claude-agent-sdk==0.2.189` 可在临时环境导入；`ClaudeSDKClient` 能启动自带 binary；记录 Python / OS / SDK / binary 版本与路径
+- [ ] 同一 client 连续两轮对话，第二轮能引用第一轮内容；记录消息类型与 `session_id`
+- [ ] `interrupt()` 后进程仍活，下一轮正常返回；记录中断前后 `ResultMessage` / 异常
+- [ ] 杀进程/退出后 `resume=session_id` 能接上；不同 config dir 明确失败；记录错误原文
+- [ ] `permission_mode="bypassPermissions"` 下 Write/Edit/Bash 可用；`PreToolUse` hook 对受保护路径返回 deny，目标文件哈希不变；记录 hook 输入/输出
+- [ ] `disallowed_tools` 的绝对路径 deny 规则至少一条生效；`Edit(path)` 与 `Write(path)` 的匹配差异有实测
+- [ ] 停止后进程树无残留（`psutil` / `taskkill /T /F`）；PyInstaller onedir + `--collect-all claude_agent_sdk` 或 `cli_path` 打包预检有结论
+- [ ] 结论回写 `docs/spikes/chat-runtime.md` §9 与 ADR-020（如需修订）；不写产品 UI
+
+## 范围
+
+```scope
+specs/003-agent-sdk-spike/spec.md
+specs/003-agent-sdk-spike/log.md
+specs/CURRENT
+PROGRESS.md
+docs/spikes/chat-runtime.md
+docs/plan/plan.md
+docs/plan/decision-log.md
+docs/plan/file-map.md
+scripts/spikes/003_sdk_spike.py
+```
+
+## 边界用例（实现时必须想到）
+
+1. SDK binary 路径含空格/中文；`cli_path` 不存在、版本不匹配、`--version` / `--help` 缺能力。
+2. `interrupt()` 发生在流式输出中或工具执行中；中断后进程不退出，下一轮能否复用。
+3. `resume` 时 config dir 不同、session 文件缺失、cwd 改变、并发 resume 同一 session。
+4. `PreToolUse` 的 `tool_input.file_path` 遇到相对路径、`~`、符号链接、大小写差异；Bash 命令里带重定向/脚本时是否仍命中保护路径。
+5. 进程树：SDK 子进程 → Claude 子进程 → shell 孙进程；`taskkill /T /F` 后无残留。
+6. PyInstaller onedir 后 SDK binary 是否被收集；`collect-all` 失败时 `cli_path` 回退是否可用。
+
+## 不做（明确划界）
+
+- 不写产品 UI、不接 FastAPI/SSE、不做 Profile/Doctor/历史；这些是 004/007/009/010。
+- 不在 `backend/pyproject.toml` 加依赖、不改 `uv.lock`；用 `uv run --with` 临时环境，007 再落。
+- 不做完整安装器/签名/自动更新；只做最小 onedir 预检，完整打包在 011。
+- 不承诺防恶意绕过；hook/deny 只防误改，边界见 ADR-020。
+- 不选定国产 provider；用现有兼容端点或最小 mock，provider 选择在 004。
+
+## 验收记录
+
+命令：`uv run python scripts/check.py`
+
+```text
+待填
+```

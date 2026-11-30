@@ -117,7 +117,7 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 - 线框、状态、tokens 全部在 `docs/plan/frontend-plan.md`。
 ## 9. 里程碑与任务卡
 
-已完成：**001 骨架**。
+已完成：**001 骨架**、**002 运行时契约**。当前：**003 Agent SDK 常驻契约 spike**。
 
 | 编号 | 卡名 | 产出 / DoD | 依赖 | 预估 |
 |---|---|---|---|---|
@@ -141,7 +141,7 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 
 | 功能 | 落点卡 | 可观察的验收锚点 |
 |---|---|---|
-| F-01 | 003 | 删掉假 PATH 后 AI 首跑横幅显示「未安装 Node」，不是报错 |
+| F-01 | 003 | 假 binary 路径下 AI 首跑横幅显示「Claude Code binary 缺失」，不是堆栈报错 |
 | F-02 | 004 | 多份 Profile 重启后还在；可选默认；从 CC Switch 多选导入；auth_kind / model_map 可编辑；key 不明文回显 |
 | F-03 | 004 | 四项探测各有 pass / fail；Write/Bash tool use 可用；全局 AI 配置保护测试通过 |
 | F-04 | 007、008、009 | 发一句话，字符逐段出现；Write/Edit/Bash 可用；尝试改 `~/.claude/settings.json` 被拒绝且哈希不变；停止后进程树里查不到子进程；`resume` 能接着聊 |

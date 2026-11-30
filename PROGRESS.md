@@ -14,7 +14,7 @@
   ADR-019 已由 ADR-020 补充，`check.py` 已通过。
 - 第一家国产 Anthropic 兼容厂商尚未选定（002/004 要定）。
 - exe 打包方案（PyInstaller 或其他）尚未验证。
-- 003 的 SDK 常驻 spike 尚未开卡；全局 AI 配置保护的 hook 实测也放在 003。
+- 003 已开卡：SDK 常驻/interrupt/resume/PreToolUse 保护/进程树/打包预检待实测；不写产品 UI。
 - 本地 API 的鉴权 / 单实例 / 端口冲突 / 防火墙提示尚未设计；不能只绑定 127.0.0.1。
 - 数据生命周期（SQLite 迁移、备份、保留、导出、删除、损坏）和成本（Doctor 费用、token 用量、预算上限）
   尚未落卡。
@@ -22,5 +22,5 @@
   企业 TLS、WebView2、自动更新、卸载保留数据。
 
 ## 下一步
-- 002 已完成并收卡；下一步开 003 Agent SDK 常驻 spike；不要直接写产品代码。
-- 002 之后：003（SDK 常驻 + 全局 AI 配置保护 spike）依赖 002；004（Tool / Profile Registry + Doctor）依赖 002/003。
+- 003：按 `spec.md` 的 DoD 跑 SDK 实验；先跑两轮对话，再 interrupt/resume，最后 hook/进程树/打包预检。
+- 003 之后：004（Tool / Profile Registry + Doctor）依赖 002/003；不要直接写产品 UI。
