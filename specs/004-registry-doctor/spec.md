@@ -1,0 +1,87 @@
+# 004 — Tool / Profile Registry + Config Resolver + Doctor
+
+> 开卡日期：2026-11-30 ｜ 文件地图：`log.md`
+
+## 背景与目标
+
+1. 002 / 003 已把运行时契约钉死（ADR-019 → ADR-020），但仓库里还没有一行产品代码能存一份配置。004 先让「多份 Profile 落盘、可导入、可测」成立，007 才能拿到 env 去起 `ClaudeSDKClient`。
+2. 三层产出：**Registry**（`%LOCALAPPDATA%\patchbay\config.json` + Windows Credential Manager 存 key）→ **Resolver**（Profile → 子进程 env，先清继承的 `ANTHROPIC_*` / `CLAUDE_*`）→ **Doctor**（对话 / 流式 / Write+Bash tool use / 长上下文四项 + 全局 AI 配置保护探测）。前端只做一个 `/config` 页面给本卡自测，`[配置]` 抽屉外壳留给 006。
+3. **依赖提前（待用户点头）**：Doctor 必须走 007 的真实通道，本卡把 `claude-agent-sdk==0.2.189` 落成 backend 依赖并更新 `backend/uv.lock`（003 当时用 `uv run --with` 临时环境，没锁）。替代方案是 Doctor 改走 `claude -p` 子进程、004 不引依赖；开工前确认。
+
+## 验收标准（DoD）
+
+做完一项就把 `[ ]` 改成 `[x]`。第一条固定不变。编号 `T1`–`T12`；讨论时用 `T2` 指第 2 条。
+
+- [ ] T1 `uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
+- [ ] T2 Profile CRUD 落 `%LOCALAPPDATA%\patchbay\config.json`（`PATCHBAY_HOME` 可覆盖）；进程重启后仍在；默认 Profile 唯一；写入是「临时文件 + `os.replace`」原子替换
+- [ ] T3 key 不进 `config.json`：保存后 `config.json` 全文搜不到明文 token；Credential Manager target `patchbay:profile:<id>` 可读写删；API 响应只有 `has_secret`，不回显任何密钥
+- [ ] T4 CC Switch 多选导入：preview 只读列出 `app_type=claude` 的 provider；选中后建 Profile；`auth_token` / `api_key` 两类样本都能导；`*_MODEL_NAME` 忽略；同 `source_id` 重复导入不产生第二份；导入前后 DB 文件 SHA256 不变
+- [ ] T5 Resolver：给定 Profile 产出子进程 env —— 清掉继承的 `ANTHROPIC_*` / `CLAUDE_*`，注入 `ANTHROPIC_BASE_URL`、唯一鉴权变量、`ANTHROPIC_MODEL` 与 `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU,FABLE}_MODEL`、`CLAUDE_CODE_EFFORT_LEVEL`，`CLAUDE_CONFIG_DIR=%LOCALAPPDATA%\patchbay\claude`；单测覆盖 `auth_kind` 三个值
+- [ ] T6 Doctor 四项各有 pass / fail，返回固定结构：对话（拿到 result）、流式（收到逐段增量）、Write+Bash tool use（临时目录里真写文件 + 真跑命令）、长上下文（大 prompt 返回）
+- [ ] T7 Doctor 保护探测：对 `~/.claude/settings.json` 的 Write 被 deny，前后 SHA256 不变；Bash 重定向写同一路径同样被拒
+- [ ] T8 失败可读：401 / 400 / 无凭据 / 超时都归一成 `{code, message}`；Doctor 失败给人话不抛堆栈；坏 key 的长重试有超时上限，能区分「鉴权失败重试中」
+- [ ] T9 API：`GET/POST /api/profiles`、`PATCH/DELETE /api/profiles/{id}`、`POST /api/profiles/import/cc-switch/preview`、`POST /api/profiles/import/cc-switch`、`POST /api/profiles/{id}/test`、`GET /api/doctor/probes`；每个端点至少一条 httpx 测试；错误体统一 `{code, message}`
+- [ ] T10 前端 `/config` 页面：列表 + 默认单选 + 新建/编辑（token 只写不回显）+ CC Switch 多选导入 + 单条「测试」+ 状态（未测试 / 通过 / 失败）；vitest 至少 3 个交互用例
+- [ ] T11 全局 AI 配置仍只读：测试断言 `~/.claude/settings.json`、`~/.claude.json`、CC Switch DB 在 CRUD / 导入 / 测试前后 SHA256 不变
+- [ ] T12 文档同步：`plan.md` 的 004 行状态、`decision-log.md` 补一条「SDK 依赖提前到 004」备注、`PROGRESS.md` 只留状态与未决问题
+
+## 范围
+
+```scope
+# 优先写具体文件路径；确实整个目录才写 glob。改这里之外的文件 guard 会拦。
+backend/pyproject.toml
+backend/uv.lock
+backend/src/app/main.py
+backend/src/app/core/errors.py
+backend/src/app/core/paths.py
+backend/src/app/core/config.py
+backend/src/app/schemas/profile.py
+backend/src/app/repositories/config_store.py
+backend/src/app/repositories/secrets.py
+backend/src/app/services/registry.py
+backend/src/app/services/cc_switch.py
+backend/src/app/services/resolver.py
+backend/src/app/services/doctor.py
+backend/src/app/api/profiles.py
+backend/src/app/api/doctor.py
+backend/tests/test_config_store.py
+backend/tests/test_secrets.py
+backend/tests/test_registry.py
+backend/tests/test_cc_switch_import.py
+backend/tests/test_resolver.py
+backend/tests/test_doctor.py
+backend/tests/test_profiles_api.py
+frontend/src/api/profiles.ts
+frontend/src/stores/profiles.ts
+frontend/src/views/ConfigView.vue
+frontend/src/router/index.ts
+frontend/src/__tests__/ConfigView.spec.ts
+docs/plan/plan.md
+docs/plan/decision-log.md
+docs/plan/frontend-plan.md
+```
+
+## 边界用例（实现时必须想到）
+
+1. `config.json` 缺失 / 空 / JSON 损坏 / 只读 / 两个进程同时写：缺失当空库；损坏给 `config_corrupt` 且不覆盖原文件；并发用进程内锁 + 原子替换，不留半截文件。
+2. 重复导入同一 `source_id`、同名 Profile、删除默认 Profile：默认回落规则写死（没有默认时前端提示「未选默认」，不偷偷指定第一份）；删除时同步删 secret。
+3. CC Switch DB 不存在 / 表结构漂移 / 缺 `settings_config` / 同一 provider 同时有 Token 和 API key：给可读错误或强制二选一；不写回、不修复、不迁移原库。
+4. token 空串 / 超长 / 含换行或非 ASCII / Credential Manager 写入失败：字段级错误，不静默丢字段；失败时不留半份 Profile。
+5. Doctor：坏 key 的 401 长重试要有超时；无凭据直接 `no_credentials`；保护探测目标文件不存在时用临时受保护路径替代并在报告里说明。
+6. 同一 Profile 连点两次「测试」：第二次返回 `doctor_busy`，不起第二个 client。
+
+## 不做（明确划界）
+
+- 不写对话 UI / SSE / WebSocket / `session_id` / `resume`（007 / 008 / 009），Doctor 只做一次性探测。
+- 不做左导航、`[配置]` 抽屉外壳、`/styleguide`（006）；`/config` 只是自测页，006 再收进抽屉。
+- 不做 `history.db`（010）、不做环境变量页（005）。
+- 不写 `~/.claude/**`、`~/.claude.json`、CC Switch DB、注册表 / PATH / `setx`。
+- 不做 OAuth / 订阅登录，不做 Codex；不选国产 provider（Profile 由用户填）。
+
+## 验收记录
+
+命令：`uv run python scripts/check.py`
+
+```text
+待填
+```
