@@ -407,3 +407,30 @@ claude --help               # exit 0，见下表
 3. 退出 app / 杀进程后，`resume=session_id` 能接上；config dir 不同则明确失败。
 4. `~/.claude/settings.json`、`~/.claude.json`、CC Switch DB 在测试前后哈希不变；尝试让 agent 改它们时被拒绝。
 5. 停止后进程树无残留；SDK binary 打包后可用。
+## 9. 003：Agent SDK 常驻契约实测（进行中）
+
+> 2026-11-30 起；每完成一条 DoD 追加一小节，结论以本节为准。
+
+### 9.1 安装与启动（DoD #2）
+
+**目的**：确认 `claude-agent-sdk==0.2.189` 能在不装全局 Node/Claude 的 Windows 上导入，并用自带 binary 启动 `ClaudeSDKClient`。
+
+**命令**：
+
+```powershell
+uv run --with claude-agent-sdk==0.2.189 --python 3.12 python scripts/spikes/003_sdk_spike.py --mode launch
+```
+
+**环境**：`Windows-11-10.0.26200-SP0`，`AMD64`，Python `3.12.16`；SDK 只装在 uv 临时缓存，不在 `backend/.venv`，未改 `uv.lock`。
+
+**证据**：
+
+- SDK 版本 `0.2.189`；包路径 `C:\Users\31484\AppData\Local\uv\cache\archive-v0\F68nror2fNypAldV\Lib\site-packages\claude_agent_sdk`。
+- bundled root：`...\claude_agent_sdk\_bundled`；binary：`...\_bundled\claude.exe`，存在，**403,083,424 bytes（约 384 MiB）**。
+- `_bundled\claude.version` 与 `claude.exe --version` 都是 `2.1.332 (Claude Code)`，退出码 0。
+- `ClaudeSDKClient.connect()` 返回 `connected: true`；`disconnect()` 返回 `disconnected: true`；config dir 为临时目录 `...\patchbay-003-cfg-...`。
+- probe 结束后 `tasklist` 只剩一个 `claude.exe`（PID 9544），命令行指向 VS Code 扩展 `anthropic.claude-code-2.1.332-win32-x64`，创建时间 15:21:48，不是本次 probe；本 probe 的进程未残留。
+
+**结论**：PASS。SDK 自带 binary 可启动，不需要全局 Node/Claude。**注意**：wheel 下载约 170MiB，但安装后的 `claude.exe` 约 403MB；011 的 onedir 体积不能按 170MB 估算。
+
+**边界**：本次只 `connect()` / `disconnect()`，没有发 prompt，不消耗 token；`permission_mode="bypassPermissions"`、`setting_sources=["user"]`、`strict_mcp_config=True` 只是启动参数，实际工具/审批行为在 9.3 之后验证。

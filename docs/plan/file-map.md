@@ -52,7 +52,7 @@
 | scripts/check.py | 001 | 新建 | 一键验收，串起全部检查 |
 | scripts/guards.py | 001 | 新建 | `scope` / `forbidden` / `spec` 三道门禁 |
 | scripts/map.py | 001 | 新建 | 合并各卡 `log.md` 生成 `docs/plan/file-map.md`（v2 追加） |
-| scripts/spikes/003_sdk_spike.py（待建） | 003 | 新建 | 可重复的 SDK 实验脚本 |
+| scripts/spikes/003_sdk_spike.py | 003 | 新建 | 可重复的 SDK 实验脚本（describe/launch） |
 | specs/003-agent-sdk-spike/log.md | 003 | 新建 | 本卡文件地图与消耗 |
 | specs/003-agent-sdk-spike/spec.md | 003 | 新建 | 003 的 DoD、范围与验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |

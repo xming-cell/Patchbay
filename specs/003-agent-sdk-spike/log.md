@@ -13,7 +13,7 @@
 | docs/plan/plan.md | 修改 | 修正 F-01 锚点、记录 002/003 状态 |
 | docs/plan/decision-log.md | 修改 | 如实测需要，补 ADR-020 备注 |
 | docs/plan/file-map.md | 自动生成 | `map.py` 合并本卡文件表 |
-| scripts/spikes/003_sdk_spike.py（待建） | 新建 | 可重复的 SDK 实验脚本 |
+| scripts/spikes/003_sdk_spike.py | 新建 | 可重复的 SDK 实验脚本（describe/launch） |
 
 ## 本卡消耗
 

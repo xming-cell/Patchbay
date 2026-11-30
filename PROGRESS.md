@@ -14,7 +14,7 @@
   ADR-019 已由 ADR-020 补充，`check.py` 已通过。
 - 第一家国产 Anthropic 兼容厂商尚未选定（002/004 要定）。
 - exe 打包方案（PyInstaller 或其他）尚未验证。
-- 003 已开卡：SDK 常驻/interrupt/resume/PreToolUse 保护/进程树/打包预检待实测；不写产品 UI。
+- 003 任务2 已完成：SDK 0.2.189 + 自带 binary 2.1.332 可导入/启动/断开；其余待实测。
 - 本地 API 的鉴权 / 单实例 / 端口冲突 / 防火墙提示尚未设计；不能只绑定 127.0.0.1。
 - 数据生命周期（SQLite 迁移、备份、保留、导出、删除、损坏）和成本（Doctor 费用、token 用量、预算上限）
   尚未落卡。
@@ -22,5 +22,5 @@
   企业 TLS、WebView2、自动更新、卸载保留数据。
 
 ## 下一步
-- 003：按 `spec.md` 的 DoD 跑 SDK 实验；先跑两轮对话，再 interrupt/resume，最后 hook/进程树/打包预检。
+- 003：任务2 已完成；下一步跑两轮对话，再 interrupt/resume，最后 hook/进程树/打包预检。
 - 003 之后：004（Tool / Profile Registry + Doctor）依赖 002/003；不要直接写产品 UI。

@@ -12,8 +12,8 @@
 
 做完一项就把 `[ ]` 改成 `[x]`。第一条固定不变。
 
-- [ ] `uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
-- [ ] `claude-agent-sdk==0.2.189` 可在临时环境导入；`ClaudeSDKClient` 能启动自带 binary；记录 Python / OS / SDK / binary 版本与路径
+- [x] `uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
+- [x] `claude-agent-sdk==0.2.189` 可在临时环境导入；`ClaudeSDKClient` 能启动自带 binary；记录 Python / OS / SDK / binary 版本与路径
 - [ ] 同一 client 连续两轮对话，第二轮能引用第一轮内容；记录消息类型与 `session_id`
 - [ ] `interrupt()` 后进程仍活，下一轮正常返回；记录中断前后 `ResultMessage` / 异常
 - [ ] 杀进程/退出后 `resume=session_id` 能接上；不同 config dir 明确失败；记录错误原文
@@ -58,5 +58,77 @@ scripts/spikes/003_sdk_spike.py
 命令：`uv run python scripts/check.py`
 
 ```text
-待填
+
+=== guard spec ===
+
+=== guard: spec ===
+[ok] specs/003-agent-sdk-spike: spec.md + log.md, 9 file row(s)
+[ok] PROGRESS.md 26/60 lines
+[ok] TROUBLESHOOTING.md 7 section(s) well formed
+
+[guard] PASS
+
+=== guard scope ===
+
+=== guard: scope ===
+task card: specs/003-agent-sdk-spike (9 path rules)
+[ok] 0 changed file(s), all within scope
+
+[guard] PASS
+
+=== guard forbidden ===
+
+=== guard: forbidden ===
+[ok] no banned patterns in source
+
+[guard] PASS
+
+=== file map ===
+[ok] docs/plan/file-map.md: 50 row(s) from 3 card(s)
+
+=== backend lint ===
+All checks passed!
+
+=== backend format ===
+5 files already formatted
+
+=== backend types ===
+Success: no issues found in 4 source files
+
+=== backend tests ===
+.                                                                                                         [100%]
+=============================================== warnings summary ===============================================
+.venv\Lib\site-packages\fastapi\testclient.py:1
+  D:\MyFiles\projects\project4\backend\.venv\Lib\site-packages\fastapi\testclient.py:1: StarletteDeprecationWarning: Using `httpx` with `starlette.testclient` is deprecated; install `httpx2` instead.
+    from starlette.testclient import TestClient as TestClient  # noqa
+
+-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html
+1 passed, 1 warning in 0.47s
+
+=== frontend types ===
+$ vue-tsc --build
+
+=== frontend lint ===
+$ run-s "lint:*"
+$ oxlint . --fix
+Found 0 warnings and 0 errors.
+Finished in 68ms on 10 files with 144 rules using 16 threads.
+$ eslint . --fix --cache
+
+=== frontend tests ===
+$ vitest --run
+
+ RUN  v4.1.12 D:/MyFiles/projects/project4/frontend
+
+ ✓ src/__tests__/App.spec.ts (1 test) 16ms
+   ✓ App (1)
+     ✓ renders backend status 15ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  21:03:36
+   Duration  2.01s (transform 156ms, setup 0ms, import 317ms, tests 16ms, environment 1.27s)
+
+
+All checks passed.
 ```
