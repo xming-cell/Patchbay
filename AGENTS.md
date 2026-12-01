@@ -21,7 +21,7 @@
 3. 同一张卡的 `log.md`（改哪几个文件、每个文件干什么）。
 4. `PROGRESS.md`（当前状态、未决问题、下一步）。
 5. `rules/` **按需读**：改后端才读 `rules/backend.md`；改前端才读 `rules/frontend.md`；
-   写测试读 `rules/testing.md`；要提交读 `rules/git.md`。不相干的不要读。
+   写测试读 `rules/testing.md`；要提交读 `rules/git.md`；升 SDK 读 `rules/sdk-upgrade.md`。不相干的不要读。
 6. `TROUBLESHOOTING.md` **不要整篇读**：遇到报错时用报错原文 grep 它，命中了再读那一条。
 
 ## 开卡（四步，一步别省）
