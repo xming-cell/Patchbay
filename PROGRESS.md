@@ -5,7 +5,7 @@
 
 ## 当前状态
 - 004 全部完成（T1~T12，2026-12-02）：Profile CRUD + Credential Manager、CC Switch 只读导入、Resolver、Doctor 四项/保护探测、Bearer 加锁 API、`/config` 自测页、T11 只读来源 SHA256 回归、T12 文档状态同步均已落地；`uv run python scripts/check.py` 退出码 0（77 backend + 7 frontend tests）。
-- Windows CI 已修并合回 `main`：`1d058de` 让 chmod 只读目录用例在 Windows 跳过并补跨平台写失败用例；`efb9539` 让 `DoctorService` 复用 `RegistryService` 的 secret store（Windows 下默认 resolver 自建 Credential Manager，读不到测试注入的 FileSecretStore）。修复后 task005 CI run 46902990490 三平台全绿，merge 回 `main` 后由 main 的 run 复核。
+- Windows CI 已修并合回 `main`：`1d058de` 让 chmod 只读目录用例在 Windows 跳过并补跨平台写失败用例；`efb9539` 让 `DoctorService` 复用 `RegistryService` 的 secret store（Windows 下默认 resolver 自建 Credential Manager，读不到测试注入的 FileSecretStore）。修复后 task005 run 46902990490 三平台全绿；`main` 的 run 46908352260（#23）windows/ubuntu 绿，macos-latest 因 GitHub hosted runner 获取失败（infra，非代码）；同 commit 的 task005 run 46908335622 同因。已重新推送复核。
 - 最后更新：2026-12-02
 
 ## 未决问题

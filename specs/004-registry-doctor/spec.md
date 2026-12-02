@@ -236,3 +236,8 @@ All checks passed.
 
 ```
 
+## CI 补充记录（2026-12-02 夜，macOS runner 基础设施问题）
+
+- `main` 的 `491c688` 推送触发 run 46908352260（#23）：windows-latest / ubuntu-latest 全部 step `success`（仅 Node 20 弃用 annotation）；macos-latest 在获取 hosted runner 阶段失败，annotation 原文：`The job was not acquired by Runner of type hosted even after multiple attempts`，并提示 `Due to capacity constraints, jobs targeting macOS arm64 runners may experience longer queue times.`
+- 同 commit 的 task005 run 46908335622 同样因 macOS runner 获取失败，代码步骤未参与。结论：GitHub macOS hosted runner 容量/调度问题，非代码；本次文档提交后重新触发 run 复核。
+
