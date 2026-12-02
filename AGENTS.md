@@ -21,7 +21,7 @@
 3. 同一张卡的 `log.md`（改哪几个文件、每个文件干什么）。
 4. `PROGRESS.md`（当前状态、未决问题、下一步）。
 5. `rules/` **按需读**：改后端才读 `rules/backend.md`；改前端才读 `rules/frontend.md`；
-   写测试读 `rules/testing.md`；要提交读 `rules/git.md`。不相干的不要读。
+   写测试读 `rules/testing.md`；要提交读 `rules/git.md`；升 SDK 读 `rules/sdk-upgrade.md`。不相干的不要读。
 6. `TROUBLESHOOTING.md` **不要整篇读**：遇到报错时用报错原文 grep 它，命中了再读那一条。
 
 ## 开卡（四步，一步别省）
@@ -35,7 +35,8 @@
 1. `git diff --name-only` 核对 `log.md`：把预测改成实际，多退少补。
 2. 在 `log.md` 的「本卡消耗」记一行输入 / 输出 token 与工具调用次数。
 3. `spec.md` 勾 DoD，把 `check.py` **完整输出**贴进「验收记录」。
-4. `check.py` 退出码 0 → 一个 commit。`PROGRESS.md` 只留「当前状态 / 未决问题 / 下一步」。
+4. `check.py` 退出码 0 → 一个 commit。`PROGRESS.md` 的三块改写成**当前这一条**：当前状态顶掉上一条，
+   不追加「001 已完成 / 002 已完成」这类流水；历史留在 `git log` 和 `spec.md` 的验收记录里。
 
 ## 零例外（已机器化，别靠自觉）
 1. `check.py` 退出码不是 0 就不算完成；报告完成必须贴完整输出。
@@ -52,7 +53,7 @@
 ## 每份文档只管一件事（互相抄就是重复计费）
 | 文件 | 只写 | 不写 |
 |---|---|---|
-| `PROGRESS.md` | 当前状态、未决问题、下一步；上限 60 行 | 已完成清单、历史 |
+| `PROGRESS.md` | **最后一条**当前状态快照（新条顶掉旧条，不追加按卡流水）、未决问题、下一步；上限 30 行 | 已完成清单、历史、逐卡进度记录 |
 | `specs/<卡>/spec.md` | 这张卡要什么、边界、验收记录 | 其它卡的事 |
 | `specs/<卡>/log.md` | 这张卡碰了哪些文件、为什么 | 需求讨论 |
 | `docs/plan/file-map.md` | 由 `map.py` 自动生成，别手改 | — |

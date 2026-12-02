@@ -30,10 +30,19 @@ CURRENT_POINTER = SPECS_DIR / "CURRENT"
 
 # 任务簿记永远放行，否则每张卡都要重复列一遍。
 # file-map.md 是 map.py 每次验收都会重写的产物，同理放行。
-ALWAYS_ALLOWED: tuple[str, ...] = ("PROGRESS.md", "specs/**", "docs/plan/file-map.md")
+# 规则与工具链（AGENTS.md / rules/ / scripts/）是流程文件，不是产品代码，同样放行；
+# 它们由人维护，改它们不需要开卡。
+ALWAYS_ALLOWED: tuple[str, ...] = (
+    "PROGRESS.md",
+    "specs/**",
+    "docs/plan/file-map.md",
+    "AGENTS.md",
+    "rules/**",
+    "scripts/**",
+)
 
-# PROGRESS.md 只记状态与未决问题；超了就说明它又开始记历史了
-PROGRESS_MAX_LINES = 60
+# PROGRESS.md 只记最后一条状态 + 未决问题 + 下一步；超了就说明它又开始记历史了
+PROGRESS_MAX_LINES = 30
 
 # 只扫这些目录：既覆盖源码，又不会把 .venv / node_modules 扫进来
 SCAN_ROOTS: tuple[str, ...] = ("backend/src", "backend/tests", "frontend/src")
