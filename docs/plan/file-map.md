@@ -41,7 +41,7 @@
 | backend/tests/test_doctor.py | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |
 | backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
-| backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例 + 错误体形状 |
+| backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例、错误体形状、T11 只读来源 SHA256 回归 |
 | backend/tests/test_registry.py | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |
 | backend/tests/test_resolver.py | 004 | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |
 | backend/tests/test_secrets.py | 004 | 新建 | Credential Manager 存取删（Windows 外 skip 不用 `.skip` 装饰器） |
@@ -50,17 +50,17 @@
 | docs/plan/decision-log.md | 001 | 新建 | ADR 决策日志 |
 | docs/plan/decision-log.md | 002 | 修改 | ADR-019 CLI 契约 + ADR-020 v7 运行时边界 |
 | docs/plan/decision-log.md | 003 | 修改 | 如实测需要，补 ADR-020 备注 |
-| docs/plan/decision-log.md | 004 | 未改（T12 待做） | 补「SDK 依赖提前到 004」备注 |
+| docs/plan/decision-log.md | 004 | 修改 | ADR-021/022/023 补 004 已交付状态 |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
-| docs/plan/frontend-plan.md | 004 | 未改（T12 待做） | `/config` 是 004 自测页、006 收进抽屉 |
+| docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
 | docs/plan/plan.md | 001 | 新建 | 总计划、里程碑、覆盖矩阵、待拍板（替代 test-plan.md） |
 | docs/plan/plan.md | 002 | 修改 | v7 全功能/SDK 常驻/全局 AI 配置保护 |
 | docs/plan/plan.md | 003 | 修改 | 修正 F-01 锚点、记录 002/003 状态 |
-| docs/plan/plan.md | 004 | 未改（T12 待做） | 004 行状态与里程碑 |
+| docs/plan/plan.md | 004 | 修改 | 004 标记已交付、下一张 005/006 |
 | docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |
 | docs/spikes/chat-runtime.md | 003 | 修改 | 追加 §9 SDK 常驻/保护/进程树实测 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |

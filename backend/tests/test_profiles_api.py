@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
+import hashlib
 import json
+import re
 import sqlite3
 from dataclasses import dataclass
 from pathlib import Path
@@ -10,9 +12,11 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
+from app.api.profiles import get_doctor_service, get_registry
 from app.core.local_auth import RuntimeInfo
+from app.core.paths import resolve_app_paths
 from app.main import app
-from app.services.doctor import DoctorPlan, DoctorTrace, ToolCall
+from app.services.doctor import DoctorPlan, DoctorService, DoctorTrace, ToolCall
 
 PROVIDERS_DDL = (
     "CREATE TABLE providers (id TEXT PRIMARY KEY, name TEXT, settings_config TEXT, app_type TEXT)"
@@ -48,15 +52,20 @@ def _write_cc_switch_db(path: Path) -> Path:
     return path
 
 
+MARKER_PATTERN = re.compile(r"hidden context marker = ([A-Z0-9]{8})")
+
+
 class _PassingRunner:
     async def execute(self, plan: DoctorPlan, trace: DoctorTrace) -> None:
+        marker = MARKER_PATTERN.search(plan.prompt)
+        assert marker is not None
         trace.deltas = 2
         trace.assistant_messages = 1
         trace.text_parts = ["ok"]
         trace.tool_calls = [ToolCall("Write", {}), ToolCall("Bash", {})]
         trace.denials = ["Write", "Bash"]
         trace.saw_result = True
-        trace.result_text = "done"
+        trace.result_text = f"marker: {marker.group(1)}"
 
 
 @pytest.fixture()
@@ -200,3 +209,60 @@ def test_doctor_probes_endpoint(api: ApiClient) -> None:
         "protection",
     ]
     assert all(probe["requires_credentials"] for probe in probes)
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def test_read_only_global_config_sources_stay_identical(
+    api: ApiClient, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """T11: CRUD, import and Doctor never touch global AI config or the CC Switch DB."""
+    home = tmp_path / "home"
+    settings_path = home / ".claude" / "settings.json"
+    settings_path.parent.mkdir(parents=True, exist_ok=True)
+    settings_path.write_text('{"env": {"ANTHROPIC_API_KEY": "native-secret"}}\n', encoding="utf-8")
+    claude_json = home / ".claude.json"
+    claude_json.write_text('{"projects": {}}\n', encoding="utf-8")
+    db = _write_cc_switch_db(tmp_path / "cc-switch.db")
+    monkeypatch.setenv("HOME", str(home))
+    monkeypatch.setenv("USERPROFILE", str(home))
+    monkeypatch.setenv("PATCHBAY_CC_SWITCH_DB", str(db))
+    read_only_paths = (settings_path, claude_json, db)
+    before = {path: _sha256(path) for path in read_only_paths}
+
+    created = api.request(
+        "POST",
+        "/api/profiles",
+        json={"name": "只读校验", "auth_kind": "api_key", "secret": "sk-crud"},
+    )
+    assert created.status_code == 201
+    profile_id = created.json()["id"]
+    patched = api.request("PATCH", f"/api/profiles/{profile_id}", json={"name": "只读校验-改"})
+    assert patched.status_code == 200
+    assert api.request("DELETE", f"/api/profiles/{profile_id}").status_code == 200
+
+    preview = api.request("POST", "/api/profiles/import/cc-switch/preview")
+    assert preview.status_code == 200
+    imported = api.request(
+        "POST",
+        "/api/profiles/import/cc-switch",
+        json={"selections": [{"source_id": "provider-1"}]},
+    )
+    assert imported.status_code == 200
+    imported_id = imported.json()["created"][0]["id"]
+
+    service = DoctorService(
+        resolve_app_paths(),
+        get_registry(),
+        runner=_PassingRunner(),
+        base_environment={},
+    )
+    app.dependency_overrides[get_doctor_service] = lambda: service
+    report = api.request("POST", f"/api/profiles/{imported_id}/test")
+    assert report.status_code == 200
+    assert report.json()["overall"] == "pass"
+
+    after = {path: _sha256(path) for path in read_only_paths}
+    assert after == before

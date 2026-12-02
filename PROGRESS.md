@@ -4,8 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 004 后端 T1~T9 + 前端 T10 已完成（2026-12-02）：Profile CRUD + Credential Manager、CC Switch 只读导入、Resolver、Doctor 四项/保护探测、Bearer 加锁 API、`/config` 自测页（列表/默认/新建编辑/导入/单条测试）全部落地；`uv run python scripts/check.py` 退出码 0（75 backend + 7 frontend tests）。
-- 本卡未做：T11 `~/.claude/settings.json` / `~/.claude.json` 的 SHA256 断言、T12 文档状态同步。
+- 004 全部完成（T1~T12，2026-12-02）：Profile CRUD + Credential Manager、CC Switch 只读导入、Resolver、Doctor 四项/保护探测、Bearer 加锁 API、`/config` 自测页、T11 只读来源 SHA256 回归、T12 文档状态同步均已落地；`uv run python scripts/check.py` 退出码 0（76 backend + 7 frontend tests）。
 - 最后更新：2026-12-02
 
 ## 未决问题
@@ -15,6 +14,7 @@
 - 已移交卡、不占本文件：011 打包/签名/更新与体积、012 首跑向导（零安装）、010 数据生命周期、
   007 Job Object + 真实 deny 验证 + 成本预算阈值（见 `plan.md` §14）。
 - 004 改断言记录：`backend/tests/test_cc_switch_import.py` 坏 JSON 的警告断言从匹配原始 JSON 改为匹配 `p-broken`——实现按 `source_id` 提示更可操作，且不回显 `settings_config` 原文。
+- WSL/Windows 路径待拍板：产品定位仅 Windows（`plan.md` N-1），WSL 内自测时 CC Switch DB / `~/.claude` 落在 Linux home；是否加 `/mnt/c` 自动探测（方案 B）未拍板，当前用 `PATCHBAY_CC_SWITCH_DB` 覆盖（方案 A）。本机配置读取（`~/.claude/settings.json` → Profile）不在 004 范围，按 ADR-023 排 005/012。
 
 ## 下一步
-- 004 收尾：补 T11 只读文件 SHA256 断言、T12 文档同步；然后重跑 `check.py` 并提交。
+- 005 环境变量只读 + 原生入口，或 006 模块壳（004 下游，可并行开工）；004 已提交（`task004`）。

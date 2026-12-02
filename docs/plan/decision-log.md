@@ -350,7 +350,7 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   而 Doctor 是直接花钱的路径，敞着门的代价远大于这点成本。
 - 代价 / 不承诺：不防「同一 Windows 用户下的恶意进程」——它能读同一个 `runtime.json`，属于信任边界内，
   文档不宣称绝对安全；异常退出残留的 `runtime.json` 由下次启动的 pid 探测兜底。
-- 落地：004（T9 增加 token 校验；新增 `backend/src/app/core/local_auth.py` + `test_local_auth.py`）。
+- 落地：004（T9 增加 token 校验；新增 `backend/src/app/core/local_auth.py` + `test_local_auth.py`）；004 已交付（2026-12-02）。
 
 ## ADR-022 SDK 进正式依赖 + 用 SDK 自带的 claude.exe，不要求全局 Node / Claude（修订 ADR-008）
 
@@ -370,7 +370,7 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   onedir 产物约 429MB）；升级 SDK 等于升级 Claude Code，需在 011 用 onedir + `--collect-all claude_agent_sdk`
   验证并保留回滚方案。
 - 状态：accepted；**修订 ADR-008**（全局 Node / 全局 Claude 安装部分作废，保留「不做私有 runtime」的判断）。
-  落地：004（依赖 + Doctor）、007（常驻 client 用同一 binary）、011（打包）。
+  落地：004（依赖 + Doctor；2026-12-02 已交付）、007（常驻 client 用同一 binary）、011（打包）。
 
 ## ADR-023 Provider 策略：产品不绑定厂商，首跑只读识别本机已有配置，示例默认 DeepSeek（补充 ADR-009）
 
@@ -387,7 +387,7 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
 - 理由：用户机器已有配置时「零输入可用」体验最好；产品替用户选云厂商会同时引入价格、合规、可用性三类麻烦；
   DeepSeek 作为示例只是「有个能抄的具体值」，不构成绑定。
 - 代价：全新机器首次打开是空列表，需要首跑向导（建议新开 012）；跨机器迁移靠导出 / 导入。
-- 落地：004（CC Switch 导入、不预置默认）、005（环境变量页只读展示现有 `ANTHROPIC_*`，作为「本机识别」入口）、
+- 落地：004（CC Switch 导入、不预置默认；2026-12-02 已交付）、005（环境变量页只读展示现有 `ANTHROPIC_*`，作为「本机识别」入口）、
   首跑向导卡（待开，建议 012）。
 
 ## ADR-024 SDK 升级策略：锁版本、触发式升级、黄金探测、只回滚不修补

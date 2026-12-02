@@ -32,22 +32,22 @@
 | backend/tests/test_cc_switch_import.py | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |
 | backend/tests/test_resolver.py | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |
 | backend/tests/test_doctor.py | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
-| backend/tests/test_profiles_api.py | 新建 | 每个端点的 httpx 用例 + 错误体形状 |
+| backend/tests/test_profiles_api.py | 新建 | 每个端点的 httpx 用例、错误体形状、T11 只读来源 SHA256 回归 |
 | backend/tests/test_local_auth.py | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
 | frontend/src/api/profiles.ts | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
 | frontend/src/stores/profiles.ts | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
 | frontend/src/views/ConfigView.vue | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
 | frontend/src/router/index.ts | 修改 | 加 `/config` 路由 |
 | frontend/src/__tests__/ConfigView.spec.ts | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
-| docs/plan/plan.md | 未改（T12 待做） | 004 行状态与里程碑 |
-| docs/plan/decision-log.md | 未改（T12 待做） | 补「SDK 依赖提前到 004」备注 |
-| docs/plan/frontend-plan.md | 未改（T12 待做） | `/config` 是 004 自测页、006 收进抽屉 |
+| docs/plan/plan.md | 修改 | 004 标记已交付、下一张 005/006 |
+| docs/plan/decision-log.md | 修改 | ADR-021/022/023 补 004 已交付状态 |
+| docs/plan/frontend-plan.md | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
 | docs/plan/file-map.md | 自动生成 | `map.py` 合并本卡文件表 |
 
 ## 本卡消耗
 
 | 项 | 值 |
 |---|---|
-| 输入 / 输出 token | 8.70M（缓存 8.13M）/ 217.4K |
-| 工具调用次数 | 约 120 次请求（含 lint/test 子进程） |
+| 输入 / 输出 token | 13.63M（缓存 12.70M）/ 336.9K |
+| 工具调用次数 | 约 184 次请求（含 lint/test 子进程） |
 | 会话数 | 1 |
