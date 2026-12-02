@@ -155,3 +155,84 @@ $ vitest --run
 
 All checks passed.
 ```
+
+## CI 修复记录（task005，2026-12-02）
+
+合并进 `main` 后 GitHub Actions 只有 windows-latest 红，两个独立根因：
+
+1. `backend/tests/test_config_store.py::test_readonly_directory_reports_write_failure` 用 `os.chmod(dir, 0o500)` 造只读目录；Windows 的 chmod 只改只读位、不阻止在目录里新建文件，`store.save` 反而成功 → `pytest.raises` 失败。修法：该用例在 `os.name == "nt"` 时 `pytest.skip(...)`（函数内 skip，guards 只拦装饰器），并补跨平台用例 `test_unwritable_config_target_reports_write_failure`（父路径先写成文件 → `mkdir` 抛 `FileExistsError` → `config_write_failed`）。commit `1d058de`。
+2. Windows 上 `backend/tests/test_doctor.py` 多个用例报 `no_credentials`：`_setup` 用 `FileSecretStore` 建 `RegistryService`，但 `DoctorService.__init__` 默认 `ResolverService(paths)` 会自建 secret store；`create_secret_store` 在 win32 返回 `WindowsCredentialStore()`，读不到测试注入的 FileSecretStore 里的 secret。修法：`RegistryService` 暴露 `secrets` property，`DoctorService` 默认 resolver 改用 `ResolverService(paths, registry.secrets)`，两个服务共用同一 store。commit `efb9539`。
+
+验证：CI run 46902990490（head `efb9539`）ubuntu / windows / macos 三平台 success；本地 `check.py` 退出码 0（77 backend + 7 frontend tests），完整输出：
+
+```text
+
+=== guard spec ===
+
+=== guard: spec ===
+[ok] specs/004-registry-doctor: spec.md + log.md, 37 file row(s)
+[ok] PROGRESS.md 22/30 lines
+[ok] TROUBLESHOOTING.md 7 section(s) well formed
+
+[guard] PASS
+
+=== guard scope ===
+
+=== guard: scope ===
+task card: specs/004-registry-doctor (32 path rules)
+[ok] 3 changed file(s), all within scope
+
+[guard] PASS
+
+=== guard forbidden ===
+
+=== guard: forbidden ===
+[ok] no banned patterns in source
+
+[guard] PASS
+
+=== file map ===
+[ok] docs/plan/file-map.md: 87 row(s) from 4 card(s)
+
+=== backend lint ===
+All checks passed!
+
+=== backend format ===
+25 files already formatted
+
+=== backend types ===
+Success: no issues found in 16 source files
+
+=== backend tests ===
+........................................................................ [ 93%]
+.....                                                                    [100%]
+77 passed in 1.19s
+
+=== frontend types ===
+$ vue-tsc --build
+
+=== frontend lint ===
+$ run-s "lint:*"
+$ oxlint . --fix
+Found 0 warnings and 0 errors.
+Finished in 25ms on 14 files with 144 rules using 16 threads.
+$ eslint . --fix --cache
+
+=== frontend tests ===
+$ vitest --run
+
+ RUN  v4.1.12 /home/dev/projects/project4/frontend
+
+ ✓ src/__tests__/App.spec.ts (1 test) 16ms
+ ✓ src/__tests__/ConfigView.spec.ts (6 tests) 109ms
+
+ Test Files  2 passed (2)
+      Tests  7 passed (7)
+   Start at  22:31:17
+   Duration  884ms (transform 187ms, setup 0ms, import 420ms, tests 125ms, environment 950ms)
+
+
+All checks passed.
+
+```
+
