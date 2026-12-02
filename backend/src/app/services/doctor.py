@@ -374,7 +374,9 @@ class DoctorService:
         self._paths = paths
         self._registry = registry
         self._runner: DoctorRunner = runner if runner is not None else SdkDoctorRunner()
-        self._resolver = resolver if resolver is not None else ResolverService(paths)
+        self._resolver = (
+            resolver if resolver is not None else ResolverService(paths, registry.secrets)
+        )
         self._max_seconds = float(
             settings.doctor_max_seconds if max_seconds is None else max_seconds
         )

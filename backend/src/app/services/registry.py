@@ -49,6 +49,11 @@ class RegistryService:
         self._store = store if store is not None else ConfigStore(paths)
         self._secrets = secrets if secrets is not None else create_secret_store(paths)
 
+    @property
+    def secrets(self) -> SecretStore:
+        """Secret store shared by the registry so other services use the same backend."""
+        return self._secrets
+
     def list_profiles(self) -> list[Profile]:
         document = self._store.load()
         return [
