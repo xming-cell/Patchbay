@@ -23,7 +23,7 @@
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
 | backend/src/app/api/profiles.py | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
 | backend/src/app/core/config.py | 001 | 新建 | 应用配置读取 |
-| backend/src/app/core/config.py（待建） | 004 | 新建 | 应用设置里加数据根与 CC Switch DB 路径 |
+| backend/src/app/core/config.py | 004 | 新建 | 应用设置里加数据根与 CC Switch DB 路径 |
 | backend/src/app/core/errors.py | 004 | 新建 | `AppError` + 全局 handler（rules/backend 要求的第一次建） |
 | backend/src/app/core/local_auth.py | 004 | 新建 | `runtime.json` 写 token/端口、单实例、Bearer 校验依赖（ADR-021） |
 | backend/src/app/core/paths.py | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
@@ -67,15 +67,15 @@
 | frontend/package.json | 001 | 新建 | 前端依赖与脚本（type-check / lint / vitest） |
 | frontend/src/App.vue | 001 | 新建 | 根组件 |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |
-| frontend/src/__tests__/ConfigView.spec.ts（待建） | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
+| frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
 | frontend/src/api/client.ts | 001 | 新建 | 统一请求封装与 `ApiError` 归一 |
-| frontend/src/api/profiles.ts（待建） | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
+| frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
 | frontend/src/main.ts | 001 | 新建 | 挂载 Vue 应用 |
 | frontend/src/router/index.ts | 001 | 新建 | 路由表 |
 | frontend/src/router/index.ts | 004 | 修改 | 加 `/config` 路由 |
-| frontend/src/stores/profiles.ts（待建） | 004 | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
+| frontend/src/stores/profiles.ts | 004 | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
 | frontend/src/style.css | 001 | 新建 | 全局样式 |
-| frontend/src/views/ConfigView.vue（待建） | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
+| frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |
