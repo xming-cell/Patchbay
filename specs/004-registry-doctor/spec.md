@@ -248,6 +248,7 @@ All checks passed.
 - 判定：GitHub 托管 macOS arm64 runner 容量/调度问题，非代码；`macos-13`（Intel）已于 2025-12 完全退役，不能再用。
 - 改动：`.github/workflows/ci.yml` matrix 的 `macos-latest` → `macos-15-intel`（当前 GA 的 macOS 15 x64 标准镜像；公开仓库的标准 GitHub-hosted runner 免费）。影响面：只少测 arm64 darwin；本项目交付目标是 Windows，ruff/mypy/pytest/vitest 在 Intel macOS 上等价。
 - 范围：本卡 scope 追加 `.github/workflows/ci.yml` 一条，仅此一处；代码与依赖不动。
+- 复核：push `bbe127e` 触发 run 46918237246（#25）：ubuntu-latest / macos-15-intel / windows-latest 三个 job 各 14 step 全 `success`，无 annotation；CI 红解除。
 
 命令：`uv run python scripts/check.py`
 
