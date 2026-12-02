@@ -72,6 +72,8 @@ def test_unknown_fields_are_corrupt(tmp_path: Path) -> None:
 
 
 def test_readonly_directory_reports_write_failure(tmp_path: Path) -> None:
+    if os.name == "nt":
+        pytest.skip("Windows 的 chmod 只能改只读位, 不会阻止在目录里新建文件")
     store = _store(tmp_path)
     store.path.parent.mkdir(parents=True, exist_ok=True)
     previous = store.path.parent.stat().st_mode
@@ -82,6 +84,15 @@ def test_readonly_directory_reports_write_failure(tmp_path: Path) -> None:
         assert captured.value.code == "config_write_failed"
     finally:
         os.chmod(store.path.parent, previous)
+
+
+def test_unwritable_config_target_reports_write_failure(tmp_path: Path) -> None:
+    store = _store(tmp_path)
+    store.path.parent.write_text("occupied", encoding="utf-8")
+    with pytest.raises(AppError) as captured:
+        store.save(store.load())
+    assert captured.value.code == "config_write_failed"
+    assert store.path.parent.read_text(encoding="utf-8") == "occupied"
 
 
 def test_mutate_applies_and_persists(tmp_path: Path) -> None:
