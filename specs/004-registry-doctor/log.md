@@ -39,6 +39,7 @@
 | frontend/src/views/ConfigView.vue | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
 | frontend/src/router/index.ts | 修改 | 加 `/config` 路由 |
 | frontend/src/__tests__/ConfigView.spec.ts | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
+| .github/workflows/ci.yml | 修改 | CI matrix：macos-latest → macos-15-intel（macOS arm64 runner 容量；macos-13 已退役） |
 | docs/plan/plan.md | 修改 | 004 标记已交付、下一张 005/006 |
 | docs/plan/decision-log.md | 修改 | ADR-021/022/023 补 004 已交付状态 |
 | docs/plan/frontend-plan.md | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |

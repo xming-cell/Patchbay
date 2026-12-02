@@ -2,12 +2,13 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 4 张卡、87 行。
+> 覆盖 4 张卡、88 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
 | .gitattributes | 001 | 新建 | 固定 `* text=auto eol=lf`，避免 CRLF 误报越界 |
 | .github/workflows/ci.yml | 001 | 新建 | 三平台 CI：后端 lint / 类型 / 测试 + 前端类型 / lint / 测试 |
+| .github/workflows/ci.yml | 004 | 修改 | CI matrix：macos-latest → macos-15-intel（macOS arm64 runner 容量；macos-13 已退役） |
 | .gitignore | 001 | 新建 | 忽略 `.venv` / `node_modules` / `*.db` / `.env` |
 | AGENTS.md | 001 | 新建 | 硬性约定：命令、读取顺序、开卡/收卡、零例外 |
 | PROGRESS.md | 001 | 新建 | 当前状态 / 未决问题 / 下一步，上限 60 行 |
