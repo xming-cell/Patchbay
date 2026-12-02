@@ -19,48 +19,48 @@
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |
-| backend/src/app/api/doctor.py（待建） | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |
+| backend/src/app/api/doctor.py | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
-| backend/src/app/api/profiles.py（待建） | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
+| backend/src/app/api/profiles.py | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
 | backend/src/app/core/config.py | 001 | 新建 | 应用配置读取 |
 | backend/src/app/core/config.py（待建） | 004 | 新建 | 应用设置里加数据根与 CC Switch DB 路径 |
-| backend/src/app/core/errors.py（待建） | 004 | 新建 | `AppError` + 全局 handler（rules/backend 要求的第一次建） |
-| backend/src/app/core/local_auth.py（待建） | 004 | 新建 | `runtime.json` 写 token/端口、单实例、Bearer 校验依赖（ADR-021） |
-| backend/src/app/core/paths.py（待建） | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
+| backend/src/app/core/errors.py | 004 | 新建 | `AppError` + 全局 handler（rules/backend 要求的第一次建） |
+| backend/src/app/core/local_auth.py | 004 | 新建 | `runtime.json` 写 token/端口、单实例、Bearer 校验依赖（ADR-021） |
+| backend/src/app/core/paths.py | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
-| backend/src/app/repositories/config_store.py（待建） | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
-| backend/src/app/repositories/secrets.py（待建） | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
-| backend/src/app/schemas/profile.py（待建） | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
-| backend/src/app/services/cc_switch.py（待建） | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
-| backend/src/app/services/doctor.py（待建） | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |
-| backend/src/app/services/registry.py（待建） | 004 | 新建 | Profile CRUD、默认唯一、按 `source_id` 去重、删除级联清 secret |
-| backend/src/app/services/resolver.py（待建） | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |
-| backend/tests/test_cc_switch_import.py（待建） | 004 | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |
-| backend/tests/test_config_store.py（待建） | 004 | 新建 | 缺失/损坏/并发/原子写 |
-| backend/tests/test_doctor.py（待建） | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
+| backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
+| backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
+| backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
+| backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
+| backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |
+| backend/src/app/services/registry.py | 004 | 新建 | Profile CRUD、默认唯一、按 `source_id` 去重、删除级联清 secret |
+| backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |
+| backend/tests/test_cc_switch_import.py | 004 | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |
+| backend/tests/test_config_store.py | 004 | 新建 | 缺失/损坏/并发/原子写 |
+| backend/tests/test_doctor.py | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |
-| backend/tests/test_local_auth.py（待建） | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
-| backend/tests/test_profiles_api.py（待建） | 004 | 新建 | 每个端点的 httpx 用例 + 错误体形状 |
-| backend/tests/test_registry.py（待建） | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |
-| backend/tests/test_resolver.py（待建） | 004 | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |
-| backend/tests/test_secrets.py（待建） | 004 | 新建 | Credential Manager 存取删（Windows 外 skip 不用 `.skip` 装饰器） |
+| backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
+| backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例 + 错误体形状 |
+| backend/tests/test_registry.py | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |
+| backend/tests/test_resolver.py | 004 | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |
+| backend/tests/test_secrets.py | 004 | 新建 | Credential Manager 存取删（Windows 外 skip 不用 `.skip` 装饰器） |
 | backend/uv.lock | 001 | 新建 | 依赖锁文件 |
 | backend/uv.lock | 004 | 修改 | 锁 SDK 版本与自带 binary |
 | docs/plan/decision-log.md | 001 | 新建 | ADR 决策日志 |
 | docs/plan/decision-log.md | 002 | 修改 | ADR-019 CLI 契约 + ADR-020 v7 运行时边界 |
 | docs/plan/decision-log.md | 003 | 修改 | 如实测需要，补 ADR-020 备注 |
-| docs/plan/decision-log.md | 004 | 修改 | 补「SDK 依赖提前到 004」备注 |
+| docs/plan/decision-log.md | 004 | 未改（T12 待做） | 补「SDK 依赖提前到 004」备注 |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
-| docs/plan/frontend-plan.md | 004 | 修改 | `/config` 是 004 自测页、006 收进抽屉 |
+| docs/plan/frontend-plan.md | 004 | 未改（T12 待做） | `/config` 是 004 自测页、006 收进抽屉 |
 | docs/plan/plan.md | 001 | 新建 | 总计划、里程碑、覆盖矩阵、待拍板（替代 test-plan.md） |
 | docs/plan/plan.md | 002 | 修改 | v7 全功能/SDK 常驻/全局 AI 配置保护 |
 | docs/plan/plan.md | 003 | 修改 | 修正 F-01 锚点、记录 002/003 状态 |
-| docs/plan/plan.md | 004 | 修改 | 004 行状态与里程碑 |
+| docs/plan/plan.md | 004 | 未改（T12 待做） | 004 行状态与里程碑 |
 | docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |
 | docs/spikes/chat-runtime.md | 003 | 修改 | 追加 §9 SDK 常驻/保护/进程树实测 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |

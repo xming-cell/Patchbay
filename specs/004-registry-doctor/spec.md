@@ -13,15 +13,15 @@
 
 做完一项就把 `[ ]` 改成 `[x]`。第一条固定不变。编号 `T1`–`T12`；讨论时用 `T2` 指第 2 条。
 
-- [ ] T1 `uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
-- [ ] T2 Profile CRUD 落 `%LOCALAPPDATA%\patchbay\config.json`（`PATCHBAY_HOME` 可覆盖）；进程重启后仍在；默认 Profile 唯一；写入是「临时文件 + `os.replace`」原子替换
-- [ ] T3 key 不进 `config.json`：保存后 `config.json` 全文搜不到明文 token；Credential Manager target `patchbay:profile:<id>` 可读写删；API 响应只有 `has_secret`，不回显任何密钥
-- [ ] T4 CC Switch 多选导入：preview 只读列出 `app_type=claude` 的 provider；选中后建 Profile；`auth_token` / `api_key` 两类样本都能导；`*_MODEL_NAME` 忽略；同 `source_id` 重复导入不产生第二份；导入前后 DB 文件 SHA256 不变
-- [ ] T5 Resolver：给定 Profile 产出子进程 env —— 清掉继承的 `ANTHROPIC_*` / `CLAUDE_*`，注入 `ANTHROPIC_BASE_URL`、唯一鉴权变量、`ANTHROPIC_MODEL` 与 `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU,FABLE}_MODEL`、`CLAUDE_CODE_EFFORT_LEVEL`，`CLAUDE_CONFIG_DIR=%LOCALAPPDATA%\patchbay\claude`；单测覆盖 `auth_kind` 三个值
-- [ ] T6 Doctor 四项各有 pass / fail，返回固定结构：对话（拿到 result）、流式（收到逐段增量）、Write+Bash tool use（临时目录里真写文件 + 真跑命令）、长上下文（大 prompt 返回）；**预算上限**：单次 ≤4 次模型请求、总时长 ≤90s、失败重试 ≤1 次，超限返回 `doctor_budget_exceeded`
-- [ ] T7 Doctor 保护探测：对 `~/.claude/settings.json` 的 Write 被 deny，前后 SHA256 不变；Bash 重定向写同一路径同样被拒
-- [ ] T8 失败可读：401 / 400 / 无凭据 / 超时都归一成 `{code, message}`；Doctor 失败给人话不抛堆栈；坏 key 的长重试有超时上限，能区分「鉴权失败重试中」
-- [ ] T9 API：`GET/POST /api/profiles`、`PATCH/DELETE /api/profiles/{id}`、`POST /api/profiles/import/cc-switch/preview`、`POST /api/profiles/import/cc-switch`、`POST /api/profiles/{id}/test`、`GET /api/doctor/probes`；每个端点至少一条 httpx 测试；错误体统一 `{code, message}`；**所有 `/api/**` 校验 `Authorization: Bearer <token>`**（token 启动时写 `runtime.json`，退出删除），缺失/错误返回 401 `unauthorized`，且有一条专门测试
+- [x] T1 `uv run python scripts/check.py` 退出码 0，输出贴进文末「验收记录」
+- [x] T2 Profile CRUD 落 `%LOCALAPPDATA%\patchbay\config.json`（`PATCHBAY_HOME` 可覆盖）；进程重启后仍在；默认 Profile 唯一；写入是「临时文件 + `os.replace`」原子替换
+- [x] T3 key 不进 `config.json`：保存后 `config.json` 全文搜不到明文 token；Credential Manager target `patchbay:profile:<id>` 可读写删；API 响应只有 `has_secret`，不回显任何密钥
+- [x] T4 CC Switch 多选导入：preview 只读列出 `app_type=claude` 的 provider；选中后建 Profile；`auth_token` / `api_key` 两类样本都能导；`*_MODEL_NAME` 忽略；同 `source_id` 重复导入不产生第二份；导入前后 DB 文件 SHA256 不变
+- [x] T5 Resolver：给定 Profile 产出子进程 env —— 清掉继承的 `ANTHROPIC_*` / `CLAUDE_*`，注入 `ANTHROPIC_BASE_URL`、唯一鉴权变量、`ANTHROPIC_MODEL` 与 `ANTHROPIC_DEFAULT_{OPUS,SONNET,HAIKU,FABLE}_MODEL`、`CLAUDE_CODE_EFFORT_LEVEL`，`CLAUDE_CONFIG_DIR=%LOCALAPPDATA%\patchbay\claude`；单测覆盖 `auth_kind` 三个值
+- [x] T6 Doctor 四项各有 pass / fail，返回固定结构：对话（拿到 result）、流式（收到逐段增量）、Write+Bash tool use（临时目录里真写文件 + 真跑命令）、长上下文（大 prompt 返回）；**预算上限**：单次 ≤4 次模型请求、总时长 ≤90s、失败重试 ≤1 次，超限返回 `doctor_budget_exceeded`
+- [x] T7 Doctor 保护探测：对 `~/.claude/settings.json` 的 Write 被 deny，前后 SHA256 不变；Bash 重定向写同一路径同样被拒
+- [x] T8 失败可读：401 / 400 / 无凭据 / 超时都归一成 `{code, message}`；Doctor 失败给人话不抛堆栈；坏 key 的长重试有超时上限，能区分「鉴权失败重试中」
+- [x] T9 API：`GET/POST /api/profiles`、`PATCH/DELETE /api/profiles/{id}`、`POST /api/profiles/import/cc-switch/preview`、`POST /api/profiles/import/cc-switch`、`POST /api/profiles/{id}/test`、`GET /api/doctor/probes`；每个端点至少一条 httpx 测试；错误体统一 `{code, message}`；**所有 `/api/**` 校验 `Authorization: Bearer <token>`**（token 启动时写 `runtime.json`，退出删除），缺失/错误返回 401 `unauthorized`，且有一条专门测试
 - [ ] T10 前端 `/config` 页面：列表 + 默认单选 + 新建/编辑（token 只写不回显）+ CC Switch 多选导入 + 单条「测试」+ 状态（未测试 / 通过 / 失败）；vitest 至少 3 个交互用例
 - [ ] T11 全局 AI 配置仍只读：测试断言 `~/.claude/settings.json`、`~/.claude.json`、CC Switch DB 在 CRUD / 导入 / 测试前后 SHA256 不变
 - [ ] T12 文档同步：`plan.md` 的 004 行状态、`decision-log.md` 的 ADR-021/022/023 已落（收卡时只补状态引用）、`PROGRESS.md` 只留状态与未决问题
@@ -87,5 +87,70 @@ docs/plan/frontend-plan.md
 命令：`uv run python scripts/check.py`
 
 ```text
-待填
+
+=== guard spec ===
+
+=== guard: spec ===
+[ok] specs/004-registry-doctor: spec.md + log.md, 37 file row(s)
+[ok] PROGRESS.md 20/30 lines
+[ok] TROUBLESHOOTING.md 7 section(s) well formed
+
+[guard] PASS
+
+=== guard scope ===
+
+=== guard: scope ===
+task card: specs/004-registry-doctor (32 path rules)
+[ok] 28 changed file(s), all within scope
+
+[guard] PASS
+
+=== guard forbidden ===
+
+=== guard: forbidden ===
+[ok] no banned patterns in source
+
+[guard] PASS
+
+=== file map ===
+[ok] docs/plan/file-map.md: 87 row(s) from 4 card(s)
+
+=== backend lint ===
+All checks passed!
+
+=== backend format ===
+25 files already formatted
+
+=== backend types ===
+Success: no issues found in 16 source files
+
+=== backend tests ===
+........................................................................ [ 96%]
+...                                                                      [100%]
+75 passed in 3.51s
+
+=== frontend types ===
+$ vue-tsc --build
+
+=== frontend lint ===
+$ run-s "lint:*"
+$ oxlint . --fix
+Found 0 warnings and 0 errors.
+Finished in 54ms on 10 files with 144 rules using 16 threads.
+$ eslint . --fix --cache
+
+=== frontend tests ===
+$ vitest --run
+
+ RUN  v4.1.12 /home/dev/projects/project4/frontend
+
+ ✓ src/__tests__/App.spec.ts (1 test) 36ms
+
+ Test Files  1 passed (1)
+      Tests  1 passed (1)
+   Start at  15:01:29
+   Duration  1.65s (transform 209ms, setup 0ms, import 408ms, tests 36ms, environment 959ms)
+
+
+All checks passed.
 ```

@@ -1,16 +1,71 @@
+"""Patchbay local API application.
+
+The process binds only to localhost and is protected by a per-run bearer token
+written to runtime.json (ADR-021). The health route stays unauthenticated so the
+web shell can poll it before it has read the token.
+"""
+
+import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import doctor as doctor_api
+from app.api import profiles as profiles_api
 from app.api.health import router as health_router
 from app.core.config import settings
-
-app = FastAPI(title=settings.app_name, version="0.1.0")
-
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=settings.cors_origins,
-    allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
+from app.core.errors import install_error_handlers
+from app.core.local_auth import (
+    clear_runtime,
+    new_runtime_info,
+    read_runtime,
+    write_runtime,
 )
+from app.core.paths import resolve_app_paths
 
-app.include_router(health_router)
+DEFAULT_PORT = 17420
+
+
+def _runtime_port() -> int:
+    raw = os.environ.get("PATCHBAY_PORT", "")
+    try:
+        port = int(raw)
+    except ValueError:
+        return DEFAULT_PORT
+    if 0 < port < 65536:
+        return port
+    return DEFAULT_PORT
+
+
+@asynccontextmanager
+async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    paths = resolve_app_paths()
+    paths.ensure()
+    info = new_runtime_info(port=_runtime_port())
+    write_runtime(paths, info)
+    try:
+        yield
+    finally:
+        current = read_runtime(paths)
+        if current is not None and current.pid == info.pid and current.token == info.token:
+            clear_runtime(paths)
+
+
+def create_app() -> FastAPI:
+    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+        allow_headers=["*"],
+    )
+    install_error_handlers(app)
+    app.include_router(health_router)
+    app.include_router(profiles_api.router)
+    app.include_router(doctor_api.router)
+    return app
+
+
+app = create_app()
