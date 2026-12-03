@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 4 张卡、88 行。
+> 覆盖 5 张卡、110 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -15,12 +15,14 @@
 | PROGRESS.md | 002 | 修改 | v7 当前状态与下一步 |
 | PROGRESS.md | 003 | 修改 | 003 开卡状态与下一步 |
 | PROGRESS.md | 004 | 修改 | 004 状态与未决问题 |
+| PROGRESS.md | 005 | 修改 | 005 状态、未决与下一步 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |
 | backend/src/app/api/doctor.py | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |
+| backend/src/app/api/env.py | 005 | 新建 | `GET /api/env`、`GET /api/env/variable`、`GET /api/env/export`、`POST /api/env/open-editor` |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
 | backend/src/app/api/profiles.py | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
 | backend/src/app/core/config.py | 001 | 新建 | 应用配置读取 |
@@ -30,16 +32,23 @@
 | backend/src/app/core/paths.py | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
+| backend/src/app/main.py | 005 | 修改 | 注册 env 路由 |
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
 | backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
+| backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |
+| backend/src/app/schemas/env.py | 005 | 新建 | EnvScope / EnvVariable / PathEntry / 导出 / open-editor 的 Pydantic 模型 |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
 | backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |
+| backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |
 | backend/src/app/services/registry.py | 004 | 新建 | Profile CRUD、默认唯一、按 `source_id` 去重、删除级联清 secret |
 | backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |
+| backend/tests/support.py | 005 | 新建 | 两个测试文件共用的 FakeEnvSource（可注入读失败 / 拉起失败） |
 | backend/tests/test_cc_switch_import.py | 004 | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |
 | backend/tests/test_config_store.py | 004 | 新建 | 缺失/损坏/并发/原子写 |
 | backend/tests/test_doctor.py | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
+| backend/tests/test_env_api.py | 005 | 新建 | 真实路由的鉴权、响应形状、错误体、依赖注入假 source |
+| backend/tests/test_env_vars.py | 005 | 新建 | 假 env source 测打码 / PATH / 导出 / reveal / open-editor 回退 |
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |
 | backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
 | backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例、错误体形状、T11 只读来源 SHA256 回归 |
@@ -48,6 +57,7 @@
 | backend/tests/test_secrets.py | 004 | 新建 | Credential Manager 存取删（Windows 外 skip 不用 `.skip` 装饰器） |
 | backend/uv.lock | 001 | 新建 | 依赖锁文件 |
 | backend/uv.lock | 004 | 修改 | 锁 SDK 版本与自带 binary |
+| docs/guides/env-vars.md | 005 | 新建 | 环境变量修改教程：备份、系统对话框步骤、生效范围、PATH 风险 |
 | docs/plan/decision-log.md | 001 | 新建 | ADR 决策日志 |
 | docs/plan/decision-log.md | 002 | 修改 | ADR-019 CLI 契约 + ADR-020 v7 运行时边界 |
 | docs/plan/decision-log.md | 003 | 修改 | 如实测需要，补 ADR-020 备注 |
@@ -55,6 +65,7 @@
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
+| docs/plan/file-map.md | 005 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
@@ -62,6 +73,7 @@
 | docs/plan/plan.md | 002 | 修改 | v7 全功能/SDK 常驻/全局 AI 配置保护 |
 | docs/plan/plan.md | 003 | 修改 | 修正 F-01 锚点、记录 002/003 状态 |
 | docs/plan/plan.md | 004 | 修改 | 004 标记已交付、下一张 005/006 |
+| docs/plan/plan.md | 005 | 修改 | 005 标记已交付、下一张 006 |
 | docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |
 | docs/spikes/chat-runtime.md | 003 | 修改 | 追加 §9 SDK 常驻/保护/进程树实测 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |
@@ -69,14 +81,21 @@
 | frontend/src/App.vue | 001 | 新建 | 根组件 |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |
 | frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
+| frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |
 | frontend/src/api/client.ts | 001 | 新建 | 统一请求封装与 `ApiError` 归一 |
+| frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |
 | frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
+| frontend/src/components/env/EnvScopePanel.vue | 005 | 新建 | 单个 scope 的表格、warnings 与空态 |
+| frontend/src/components/env/EnvVarRow.vue | 005 | 新建 | 一行变量：打码、显示 / 隐藏、复制、PATH chips 与详情 |
+| frontend/src/components/env/TutorialDialog.vue | 005 | 新建 | 非 Windows / 打开失败时的教程弹窗 |
 | frontend/src/main.ts | 001 | 新建 | 挂载 Vue 应用 |
 | frontend/src/router/index.ts | 001 | 新建 | 路由表 |
 | frontend/src/router/index.ts | 004 | 修改 | 加 `/config` 路由 |
+| frontend/src/router/index.ts | 005 | 修改 | 加 `/env` 路由 |
 | frontend/src/stores/profiles.ts | 004 | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
 | frontend/src/style.css | 001 | 新建 | 全局样式 |
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
+| frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |
@@ -92,5 +111,8 @@
 | specs/003-agent-sdk-spike/spec.md | 003 | 新建 | 003 的 DoD、范围与验收记录 |
 | specs/004-registry-doctor/log.md | 004 | 新建 | 本卡文件地图与消耗 |
 | specs/004-registry-doctor/spec.md | 004 | 新建 | 004 的 DoD、范围与验收记录 |
+| specs/005-env-vars/log.md | 005 | 新建 | 本卡文件地图与消耗 |
+| specs/005-env-vars/spec.md | 005 | 新建 | 005 的 DoD、范围与验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
 | specs/CURRENT | 004 | 修改 | 指向 004 |
+| specs/CURRENT | 005 | 修改 | 指向 005 |

@@ -1,7 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import ConfigView from '../views/ConfigView.vue'
-
+import EnvView from '../views/EnvView.vue'
 import HomeView from '../views/HomeView.vue'
 
 const router = createRouter({
@@ -16,6 +16,11 @@ const router = createRouter({
       path: '/config',
       name: 'config',
       component: ConfigView,
+    },
+    {
+      path: '/env',
+      name: 'env',
+      component: EnvView,
     },
   ],
 })
