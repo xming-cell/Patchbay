@@ -36,6 +36,7 @@ ALWAYS_ALLOWED: tuple[str, ...] = (
     "PROGRESS.md",
     "specs/**",
     "docs/plan/file-map.md",
+    "docs/plan/decision-log.md",
     "AGENTS.md",
     "rules/**",
     "scripts/**",

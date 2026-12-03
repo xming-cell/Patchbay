@@ -23,6 +23,7 @@
 5. `rules/` **按需读**：改后端才读 `rules/backend.md`；改前端才读 `rules/frontend.md`；
    写测试读 `rules/testing.md`；要提交读 `rules/git.md`；升 SDK 读 `rules/sdk-upgrade.md`。不相干的不要读。
 6. `TROUBLESHOOTING.md` **不要整篇读**：遇到报错时用报错原文 grep 它，命中了再读那一条。
+7. `docs/plan/decision-log.md` **不是必读**：这里存放已拍板决策的「为什么」；要翻旧账、改主意，或追 `PROGRESS.md` 里的 ADR 编号时才查。
 
 ## 开卡（四步，一步别省）
 1. 把 `specs/_template/` 复制成 `specs/NNN-短名/`。
@@ -54,6 +55,7 @@
 | 文件 | 只写 | 不写 |
 |---|---|---|
 | `PROGRESS.md` | **最后一条**当前状态快照（新条顶掉旧条，不追加按卡流水）、未决问题、下一步；上限 30 行 | 已完成清单、历史、逐卡进度记录 |
+| `docs/plan/decision-log.md` | 已拍板决策的 ADR：背景、决定、代价、已否决方案 | 进度、未决问题、实现细节 |
 | `specs/<卡>/spec.md` | 这张卡要什么、边界、验收记录 | 其它卡的事 |
 | `specs/<卡>/log.md` | 这张卡碰了哪些文件、为什么 | 需求讨论 |
 | `docs/plan/file-map.md` | 由 `map.py` 自动生成，别手改 | — |
