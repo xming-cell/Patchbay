@@ -37,7 +37,7 @@
 | frontend/src/stores/chat.ts | 新建 | 会话状态机；用 open 返回的 chat id，`turn_end` 后继续读到 EOF |
 | frontend/src/stores/chatEvents.ts | 新建 | SSE reducer；不把 CLI session id 覆盖 chat id |
 | frontend/src/stores/workspaces.ts | 新建 | 当前工作区、目录列表、最近 5 个（localStorage） |
-| frontend/src/views/AiView.vue | 修改 | 组装空态、消息区、输入区与弹窗 |
+| frontend/src/views/AiView.vue | 修改 | 组装空态、消息区、输入区与弹窗；发送即清空输入框，打开失败时恢复原文 |
 | frontend/src/__tests__/AiView.spec.ts | 修改 | 新空态、工作区与发送可用性断言 |
 | frontend/src/__tests__/ChatStore.spec.ts | 新建 | chat store 的会话打开、流式、工具卡、停止、重试、401 与多轮 |
 | frontend/src/__tests__/ChatStream.spec.ts | 新建 | SSE 分帧、CRLF、坏 JSON、401 与提前结束 cancel |

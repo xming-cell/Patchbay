@@ -26,6 +26,7 @@
 - [x] T14 文档：`docs/plan/decision-log.md` 新增 ADR-027（工作区点选、逐会话覆盖、Markdown 依赖、仅空失败重试、009 不落盘五项及理由）与 ADR-028（chat session id 权威、turn_end 后断流不关会话）；`PROGRESS.md` 改写为 009 当前状态；`log.md` 按 `git diff` 校正为实际文件
 - [x] T15 多轮会话：Patchbay chat session id 在收到 SSE `session_started` 后不被 Claude CLI 的 resume id 覆盖；同一会话第二次发送仍请求 `/api/chat/sessions/{chat_id}/turns` 并正常返回；客户端在 `turn_end` 后断开不算 abandoned，服务端不关闭会话；服务层、API 层与前端各有一条回归测试
 - [x] T16 模型菜单：弹层右对齐于触发按钮，宽度不超过视口（`calc(100vw - var(--sp-4))`），只纵向滚动；打开后菜单内和页面均不出现横向滚动条
+- [x] T17 输入框即时清空：点击发送后输入框立刻清空，不等整轮流结束；若打开会话失败且用户尚未输入新内容，恢复原文；`AiView.spec.ts` 覆盖「发送后立即为空 / 打开失败后恢复」
 
 ## 范围
 
@@ -109,7 +110,6 @@ TROUBLESHOOTING.md
 命令：`uv run python scripts/check.py`
 
 ```text
-
 === guard spec ===
 
 === guard: spec ===
@@ -123,7 +123,7 @@ TROUBLESHOOTING.md
 
 === guard: scope ===
 task card: specs/009-chat-ui (44 path rules)
-[ok] 15 changed file(s), all within scope
+[ok] 6 changed file(s), all within scope
 
 [guard] PASS
 
@@ -150,36 +150,37 @@ Success: no issues found in 29 source files
 ........................................................................ [ 34%]
 ........................................................................ [ 68%]
 ..s..............................................................        [100%]
-208 passed, 1 skipped in 2.73s
+208 passed, 1 skipped in 8.45s
 
 === frontend types ===
 
 === frontend lint ===
 Found 0 warnings and 0 errors.
-Finished in 59ms on 57 files with 144 rules using 16 threads.
+Finished in 63ms on 57 files with 144 rules using 16 threads.
 
 === frontend tests ===
 
  RUN  v4.1.12 /home/dev/projects/project4/frontend
 
- ✓ src/__tests__/ChatStream.spec.ts (3 tests) 30ms
- ✓ src/__tests__/ToolLogo.spec.ts (1 test) 58ms
- ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 110ms
- ✓ src/__tests__/ChatStore.spec.ts (6 tests) 102ms
- ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 95ms
- ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 112ms
- ✓ src/__tests__/NavRail.spec.ts (2 tests) 114ms
- ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 258ms
- ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 159ms
- ✓ src/__tests__/ConfigView.spec.ts (6 tests) 349ms
- ✓ src/__tests__/EnvView.spec.ts (13 tests) 307ms
- ✓ src/__tests__/App.spec.ts (2 tests) 69ms
- ✓ src/__tests__/AiView.spec.ts (5 tests) 170ms
+ ✓ src/__tests__/ToolLogo.spec.ts (1 test) 86ms
+ ✓ src/__tests__/ChatStream.spec.ts (3 tests) 115ms
+ ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 244ms
+ ✓ src/__tests__/NavRail.spec.ts (2 tests) 290ms
+ ✓ src/__tests__/ChatStore.spec.ts (6 tests) 149ms
+ ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 193ms
+ ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 277ms
+ ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 506ms
+     ✓ inserts @ at the caret  322ms
+ ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 238ms
+ ✓ src/__tests__/ConfigView.spec.ts (6 tests) 602ms
+ ✓ src/__tests__/EnvView.spec.ts (13 tests) 630ms
+ ✓ src/__tests__/App.spec.ts (2 tests) 150ms
+ ✓ src/__tests__/AiView.spec.ts (6 tests) 503ms
 
  Test Files  13 passed (13)
-      Tests  46 passed (46)
-   Start at  23:36:29
-   Duration  3.64s (transform 6.22s, setup 0ms, import 11.88s, tests 1.93s, environment 23.76s)
+      Tests  47 passed (47)
+   Start at  00:05:28
+   Duration  8.21s (transform 15.20s, setup 0ms, import 26.29s, tests 3.98s, environment 50.17s)
 
 
 All checks passed.

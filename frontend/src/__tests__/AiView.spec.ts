@@ -1,10 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
+import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import AiView from '../views/AiView.vue'
 import { setLocalToken, type Profile } from '../api/profiles'
 import { useShellStore } from '../stores/shell'
+import { useWorkspacesStore } from '../stores/workspaces'
 
 function makeResponse(body: unknown): Response {
   return {
@@ -124,6 +126,45 @@ describe('AiView', () => {
     expect(wrapper.text()).toContain('主配置')
     expect(wrapper.get('.workspace-chip').text()).toContain('选择工作区')
     expect(wrapper.find('textarea').attributes('placeholder')).toContain('先选择一个工作区')
+  })
+
+  it('clears the composer immediately and restores it when opening fails', async () => {
+    let resolveOpen: (response: Response) => void = () => {}
+    const openResponse = new Promise<Response>((resolve) => {
+      resolveOpen = resolve
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        if (url.startsWith('/api/chat/sessions')) {
+          return openResponse
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+
+    const pinia = (wrapper.vm as unknown as { $pinia: ReturnType<typeof createPinia> }).$pinia
+    useWorkspacesStore(pinia).current = '/home/dev/project'
+    await nextTick()
+    await wrapper.get('textarea').setValue('hello')
+    await wrapper.get('[aria-label="发送"]').trigger('click')
+
+    expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+
+    resolveOpen({
+      ok: false,
+      status: 400,
+      json: () => Promise.resolve({ code: 'chat_cwd_invalid', message: 'bad cwd' }),
+    } as unknown as Response)
+    await vi.waitFor(() => {
+      expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('hello')
+    })
   })
 
   it('opens the workspace picker and lists directories', async () => {

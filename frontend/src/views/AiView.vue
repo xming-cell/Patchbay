@@ -137,14 +137,15 @@ async function onSend(): Promise<void> {
     return
   }
   const text = composerText.value
+  composerText.value = ''
   const sent = await chat.send(text, {
     profileId: chat.profileId,
     cwd: workspaces.current,
     model: chat.model,
     effort: chat.effort,
   })
-  if (sent) {
-    composerText.value = ''
+  if (!sent && composerText.value === '') {
+    composerText.value = text
   }
 }
 
