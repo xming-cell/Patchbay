@@ -23,6 +23,7 @@ from support import (
 
 from app.core.local_auth import RuntimeInfo
 from app.main import app
+from app.schemas.profile import EffortLevel, ModelMap
 from app.services.chat import ChatService
 
 
@@ -78,12 +79,16 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[Api]:
             *,
             client_cls: type[FakeClient] = FakeClient,
             idle_timeout_seconds: float = 600.0,
+            model_map: ModelMap | None = None,
+            effort: EffortLevel | None = None,
         ) -> ApiScene:
             scene = scripted_chat(
                 tmp_path,
                 turns=turns,
                 client_cls=client_cls,
                 idle_timeout_seconds=idle_timeout_seconds,
+                model_map=model_map,
+                effort=effort,
             )
             client.app.state.chat_service = scene.service
             installed.append(scene.service)
@@ -111,6 +116,56 @@ def _frames(response: httpx.Response) -> list[dict[str, object]]:
         payload = line[len("data: ") :]
         frames.append(json.loads(payload))
     return frames
+
+
+def test_open_reports_profile_model_and_effort_defaults(api: Api) -> None:
+    scene = api.install(
+        [[]],
+        model_map=ModelMap(main="main-model", sonnet="sonnet-model"),
+        effort=EffortLevel.HIGH,
+    )
+    response = scene.open()
+    assert response.status_code == 201, response.text
+    opened = response.json()
+    assert opened["model"] == "main-model"
+    assert opened["effort"] == "high"
+
+    options = scene.records[0].options
+    assert options is not None
+    assert options.env is not None
+    assert options.env["ANTHROPIC_MODEL"] == "main-model"
+    assert options.env["CLAUDE_CODE_EFFORT_LEVEL"] == "high"
+
+
+def test_open_applies_requested_model_and_effort(api: Api) -> None:
+    scene = api.install(
+        [[]],
+        model_map=ModelMap(main="main-model", sonnet="sonnet-model"),
+        effort=EffortLevel.HIGH,
+    )
+    response = scene.open(model="sonnet-model", effort="low")
+    assert response.status_code == 201, response.text
+    opened = response.json()
+    assert opened["model"] == "sonnet-model"
+    assert opened["effort"] == "low"
+
+    options = scene.records[0].options
+    assert options is not None
+    assert options.env is not None
+    assert options.env["ANTHROPIC_MODEL"] == "sonnet-model"
+    assert options.env["CLAUDE_CODE_EFFORT_LEVEL"] == "low"
+    fetched = api.client.get(f"/api/chat/sessions/{opened['session_id']}", headers=api.headers)
+    assert fetched.status_code == 200
+    assert fetched.json()["model"] == "sonnet-model"
+    assert fetched.json()["effort"] == "low"
+
+
+def test_open_rejects_model_outside_the_profile(api: Api) -> None:
+    scene = api.install([[]], model_map=ModelMap(main="main-model"))
+    response = scene.open(model="not-in-profile")
+    assert response.status_code == 400
+    assert response.json()["code"] == "chat_model_invalid"
+    assert scene.records == []
 
 
 def test_every_chat_endpoint_requires_token(api: Api) -> None:
@@ -158,6 +213,9 @@ def test_open_list_and_fetch_session(api: Api) -> None:
         {"profile_id": "p1", "cwd": "   "},
         {"profile_id": "p1"},
         {"profile_id": "p1", "cwd": "{work}", "cli_session_id": ""},
+        {"profile_id": "p1", "cwd": "{work}", "model": ""},
+        {"profile_id": "p1", "cwd": "{work}", "model": "   "},
+        {"profile_id": "p1", "cwd": "{work}", "effort": "turbo"},
     ],
 )
 def test_open_rejects_invalid_payloads(api: Api, payload: dict[str, str]) -> None:

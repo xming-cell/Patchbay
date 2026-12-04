@@ -16,6 +16,7 @@ from app.api import chat as chat_api
 from app.api import doctor as doctor_api
 from app.api import env as env_api
 from app.api import profiles as profiles_api
+from app.api import workspaces as workspaces_api
 from app.api.health import router as health_router
 from app.core.config import settings
 from app.core.errors import install_error_handlers
@@ -29,6 +30,7 @@ from app.core.paths import resolve_app_paths
 from app.services.chat import ChatService
 from app.services.registry import RegistryService
 from app.services.resolver import ResolverService
+from app.services.workspace_browser import WorkspaceBrowser
 
 DEFAULT_PORT = 17420
 
@@ -52,6 +54,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     write_runtime(paths, info)
     chat = ChatService(paths, RegistryService(paths), ResolverService(paths))
     _app.state.chat_service = chat
+    _app.state.workspace_browser = WorkspaceBrowser()
     chat.start_reaper()
     try:
         yield
@@ -74,6 +77,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(profiles_api.router)
     app.include_router(chat_api.router)
+    app.include_router(workspaces_api.router)
     app.include_router(doctor_api.router)
     app.include_router(env_api.router)
     return app

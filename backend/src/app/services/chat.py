@@ -38,7 +38,7 @@ from app.schemas.chat import (
     TurnEnd,
     TurnResult,
 )
-from app.schemas.profile import Profile
+from app.schemas.profile import EffortLevel, Profile
 from app.services.chat_events import Normalized, normalize
 from app.services.chat_guard import GuardPolicy, build_hook_matcher
 from app.services.chat_process import (
@@ -101,6 +101,8 @@ class ChatSession:
     state: SessionState = SessionState.OPEN
     cli_session_id: str | None = None
     total_cost_usd: float = 0.0
+    model: str | None = None
+    effort: EffortLevel | None = None
     seq: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     closed_event: SessionClosed | None = None
@@ -116,6 +118,8 @@ class ChatSession:
             state=self.state,
             cli_session_id=self.cli_session_id,
             total_cost_usd=self.total_cost_usd,
+            model=self.model,
+            effort=self.effort,
         )
 
 
@@ -296,6 +300,9 @@ class ChatService:
         profile_id: str,
         cwd: str,
         cli_session_id: str | None = None,
+        *,
+        model: str | None = None,
+        effort: EffortLevel | None = None,
     ) -> ChatSessionInfo:
         if self._open_count() >= self._max_open_sessions:
             raise AppError(
@@ -306,8 +313,26 @@ class ChatService:
         self._pending_opens += 1
         try:
             profile = self._registry.get_profile(profile_id)
+            if model is not None:
+                known_models = {
+                    value
+                    for value in profile.model_map.model_dump().values()
+                    if isinstance(value, str) and value
+                }
+                if model not in known_models:
+                    raise AppError(
+                        "chat_model_invalid",
+                        f"模型不在 Profile {profile.name} 的模型列表中: {model}",
+                        status_code=400,
+                    )
             cwd_path = await anyio.to_thread.run_sync(_resolve_cwd, cwd)
-            session = await self._spawn(profile, cwd_path, cli_session_id)
+            session = await self._spawn(
+                profile,
+                cwd_path,
+                cli_session_id,
+                model=model,
+                effort=effort,
+            )
             self._sessions[session.session_id] = session
             return session.info()
         finally:
@@ -435,7 +460,11 @@ class ChatService:
             )
         try:
             profile = self._registry.get_profile(session.profile_id)
-            environment = self._resolver.build_environment(profile)
+            environment = self._resolver.build_environment(
+                profile,
+                model=session.model,
+                effort=session.effort,
+            )
             guard = GuardPolicy.from_paths(self._paths, cwd=session.cwd)
             options = self._build_options(
                 profile,
@@ -475,8 +504,13 @@ class ChatService:
         profile: Profile,
         cwd: Path,
         cli_session_id: str | None,
+        *,
+        model: str | None = None,
+        effort: EffortLevel | None = None,
     ) -> ChatSession:
-        environment = self._resolver.build_environment(profile)
+        environment = self._resolver.build_environment(profile, model=model, effort=effort)
+        effective_model = model if model is not None else profile.model_map.main
+        effective_effort = effort if effort is not None else profile.effort
         guard = GuardPolicy.from_paths(self._paths, cwd=cwd)
         options = self._build_options(profile, cwd, environment, guard, resume=cli_session_id)
         process_guard = ProcessGuard()
@@ -489,6 +523,8 @@ class ChatService:
             client=client,
             guard=guard,
             cli_session_id=cli_session_id,
+            model=effective_model,
+            effort=effective_effort,
         )
         try:
             await self._connect(client, resuming=cli_session_id is not None)

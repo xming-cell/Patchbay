@@ -62,7 +62,13 @@ async def open_session(
     payload: OpenChatSessionRequest,
     service: ServiceDep,
 ) -> ChatSessionInfo:
-    return await service.open(payload.profile_id, payload.cwd, payload.cli_session_id)
+    return await service.open(
+        payload.profile_id,
+        payload.cwd,
+        payload.cli_session_id,
+        model=payload.model,
+        effort=payload.effort,
+    )
 
 
 @router.get("/sessions/{session_id}", response_model=ChatSessionInfo)

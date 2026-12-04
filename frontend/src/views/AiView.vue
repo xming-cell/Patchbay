@@ -1,46 +1,175 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
-import { ArrowUp, Paperclip } from 'lucide-vue-next'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import AppTopbar from '../components/shell/AppTopbar.vue'
-import ToolLogo from '../components/shell/ToolLogo.vue'
 import ToolRail from '../components/shell/ToolRail.vue'
-import Button from '../components/ui/Button.vue'
-import { defaultTool, tools } from '../modules/tools'
+import ChatBanner from '../components/chat/ChatBanner.vue'
+import ChatEmpty from '../components/chat/ChatEmpty.vue'
+import ComposerBar from '../components/chat/ComposerBar.vue'
+import MessageList from '../components/chat/MessageList.vue'
+import ModelMenu from '../components/chat/ModelMenu.vue'
+import WorkspacePicker from '../components/chat/WorkspacePicker.vue'
+import { defaultTool } from '../modules/tools'
+import { getLocalToken, onLocalTokenChange } from '../api/profiles'
+import type { EffortLevel } from '../api/profiles'
+import { useChatStore } from '../stores/chat'
 import { useProfilesStore } from '../stores/profiles'
 import { useShellStore } from '../stores/shell'
+import { useWorkspacesStore } from '../stores/workspaces'
 
 const profiles = useProfilesStore()
 const shell = useShellStore()
-const selectedToolId = ref(defaultTool.id)
+const chat = useChatStore()
+const workspaces = useWorkspacesStore()
 
-const isConfigured = computed(() => profiles.defaultProfile !== null)
-const selectedTool = computed(
-  () => tools.find((tool) => tool.id === selectedToolId.value) ?? defaultTool,
+const selectedToolId = ref(defaultTool.id)
+const composerText = ref('')
+const workspacePickerOpen = ref(false)
+const tokenPresent = ref(Boolean(getLocalToken()))
+
+const stopTokenWatch = onLocalTokenChange(() => {
+  tokenPresent.value = Boolean(getLocalToken())
+})
+onBeforeUnmount(stopTokenWatch)
+
+const activeProfile = computed(
+  () =>
+    profiles.profiles.find((profile) => profile.id === chat.profileId) ??
+    profiles.defaultProfile,
 )
-const modelLabel = computed(
-  () => profiles.defaultProfile?.model_map.main || '未选择模型',
+
+const profileName = computed(() => activeProfile.value?.name ?? null)
+const modelLabel = computed(() => {
+  if (chat.model) {
+    return chat.model
+  }
+  return activeProfile.value?.model_map.main ?? '未选择模型'
+})
+const doctorState = computed(() =>
+  chat.profileId ? profiles.doctorState(chat.profileId) : 'untested',
 )
-const effortLabel = computed(() => profiles.defaultProfile?.effort ?? '默认')
+const configured = computed(() => profiles.defaultProfile !== null)
+const canCompose = computed(
+  () => configured.value && tokenPresent.value && !profiles.unauthorized,
+)
+const canSend = computed(
+  () =>
+    canCompose.value &&
+    workspaces.current !== null &&
+    composerText.value.trim().length > 0 &&
+    !chat.busy,
+)
+const composerDisabled = computed(
+  () => !canCompose.value || workspaces.current === null,
+)
+const showConfigAction = computed(
+  () =>
+    !configured.value ||
+    profiles.unauthorized ||
+    !tokenPresent.value ||
+    chat.unauthorized ||
+    chat.errorCode === 'no_credentials' ||
+    chat.errorCode === 'chat_model_invalid',
+)
+const showWorkspaceAction = computed(
+  () => canCompose.value && workspaces.current === null,
+)
 
 const emptyTitle = computed(() => {
   if (profiles.loading) return '加载配置…'
   if (profiles.unauthorized) return '需要本地访问令牌'
   if (profiles.error) return '配置加载失败'
-  if (!isConfigured.value) return '还没有默认配置'
-  return '对话后端尚未接入'
+  if (!configured.value) return '还没有默认配置'
+  if (!tokenPresent.value) return '需要本地访问令牌'
+  if (workspaces.current === null) return '选择一个工作区开始'
+  return '准备就绪'
 })
 
 const emptyDetail = computed(() => {
   if (profiles.loading) return '正在读取本机的 AI 配置。'
   if (profiles.unauthorized) return '打开配置并填写本地访问令牌，才能读取配置。'
   if (profiles.error) return profiles.error
-  if (!isConfigured.value) return '先添加一份配置并设为默认；配置保存在 Patchbay 自己的数据库里。'
-  return '006 只交付工作台骨架；007 接入 SDK 后，这里会显示消息流。'
+  if (!configured.value) {
+    return '先添加一份配置并设为默认；配置保存在 Patchbay 自己的数据库里。'
+  }
+  if (!tokenPresent.value) {
+    return '在配置中粘贴本地访问令牌，或用 ?token= 打开此页。'
+  }
+  if (workspaces.current === null) {
+    return '选一个文件夹作为对话的工作目录。首条消息后配置和工作区都会锁定。'
+  }
+  return '发送第一条消息开始对话；发送后 Profile、模型和推理强度会锁定。'
 })
+
+const composerPlaceholder = computed(() => {
+  if (profiles.loading) return '正在加载配置…'
+  if (!configured.value) return '先添加默认配置'
+  if (!tokenPresent.value || profiles.unauthorized) return '需要本地访问令牌'
+  if (workspaces.current === null) return '先选择一个工作区'
+  return '输入消息，Enter 发送，Shift+Enter 换行'
+})
+
+const displayError = computed(() => {
+  if (chat.error) {
+    return chat.error
+  }
+  if (profiles.error && !profiles.loading) {
+    return profiles.error
+  }
+  return null
+})
+
+watch(
+  () => profiles.defaultProfile,
+  (profile) => {
+    if (profile) {
+      chat.configure(profile.id, profile.model_map.main, profile.effort)
+    }
+  },
+  { immediate: true },
+)
 
 onMounted(() => {
   void profiles.load()
 })
+
+async function onSend(): Promise<void> {
+  if (!canSend.value || !workspaces.current || !chat.profileId) {
+    return
+  }
+  const text = composerText.value
+  const sent = await chat.send(text, {
+    profileId: chat.profileId,
+    cwd: workspaces.current,
+    model: chat.model,
+    effort: chat.effort,
+  })
+  if (sent) {
+    composerText.value = ''
+  }
+}
+
+async function onRetry(): Promise<void> {
+  await chat.retry()
+}
+
+async function onNewChat(): Promise<void> {
+  await chat.newConversation()
+  composerText.value = ''
+}
+
+function onPickWorkspace(): void {
+  if (!chat.locked) {
+    workspacePickerOpen.value = true
+  }
+}
+
+function onSelectModel(payload: { profileId: string; model: string }): void {
+  chat.selectModel(payload.profileId, payload.model)
+}
+
+function onSelectEffort(value: EffortLevel | null): void {
+  chat.selectEffort(value)
+}
 </script>
 
 <template>
@@ -51,54 +180,70 @@ onMounted(() => {
       </div>
 
       <main class="chat">
-        <AppTopbar />
-        <div class="chat-toolbar">
-          <label class="tool-select-label" for="tool-select">工具</label>
-          <select id="tool-select" v-model="selectedToolId" class="tool-select">
-            <option v-for="tool in tools" :key="tool.id" :value="tool.id">
-              {{ tool.name }}
-            </option>
-          </select>
-        </div>
+        <AppTopbar
+          :workspace-name="workspaces.currentName"
+          :workspace-locked="chat.locked"
+          :profile-name="profileName"
+          :model-name="modelLabel"
+          :doctor-state="doctorState"
+          @pick-workspace="onPickWorkspace"
+          @new-chat="onNewChat"
+          @config="shell.openConfig"
+        />
 
-        <section class="chat-empty" aria-live="polite">
-          <div class="empty-mark">
-            <ToolLogo :tool="selectedTool" size="lg" />
-          </div>
-          <h1>{{ emptyTitle }}</h1>
-          <p class="empty-detail">{{ emptyDetail }}</p>
-          <Button variant="ghost" @click="shell.openConfig">打开配置</Button>
-        </section>
+        <ChatEmpty
+          v-if="!chat.hasMessages"
+          :title="emptyTitle"
+          :detail="emptyDetail"
+          :show-config="showConfigAction"
+          :show-workspace="showWorkspaceAction"
+          @config="shell.openConfig"
+          @workspace="onPickWorkspace"
+        />
+        <MessageList
+          v-else
+          :items="chat.transcript.items"
+          :can-retry="chat.canRetry"
+          :retry-needs-new-conversation="chat.retryNeedsNewConversation"
+          @retry="onRetry"
+          @new-chat="onNewChat"
+        />
 
-        <form class="composer" aria-label="消息输入" @submit.prevent>
-          <textarea
-            class="composer-input"
-            rows="2"
-            disabled
-            aria-label="消息输入（尚未接入）"
-            placeholder="对话后端尚未接入；007 起可用"
-          />
-          <div class="composer-bar">
-            <Button variant="ghost" disabled title="文件引用尚未接入">
-              <Paperclip :size="16" />
-              <span>@文件</span>
-            </Button>
-            <span class="composer-spacer" />
-            <span class="meta-pill" :title="modelLabel">{{ modelLabel }}</span>
-            <span class="meta-pill">Effort: {{ effortLabel }}</span>
-            <Button
-              size="icon"
-              variant="primary"
-              disabled
-              title="发送尚未接入"
-              aria-label="发送"
-            >
-              <ArrowUp :size="16" />
-            </Button>
-          </div>
-        </form>
+        <ChatBanner
+          :message="displayError"
+          :show-config="showConfigAction"
+          @config="shell.openConfig"
+        />
+
+        <ComposerBar
+          v-model="composerText"
+          :disabled="composerDisabled"
+          :can-send="canSend"
+          :streaming="chat.streaming"
+          :stopping="chat.stopping"
+          :placeholder="composerPlaceholder"
+          @send="onSend"
+          @stop="chat.stop"
+        >
+          <template #meta>
+            <ModelMenu
+              :profiles="profiles.profiles"
+              :profile-id="chat.profileId"
+              :model="chat.model"
+              :effort="chat.effort"
+              :disabled="chat.locked || !configured"
+              @select="onSelectModel"
+              @effort="onSelectEffort"
+            />
+          </template>
+        </ComposerBar>
       </main>
     </div>
+
+    <WorkspacePicker
+      :open="workspacePickerOpen"
+      @close="workspacePickerOpen = false"
+    />
   </div>
 </template>
 
@@ -127,123 +272,5 @@ onMounted(() => {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
-}
-
-.chat-toolbar {
-  display: none;
-  align-items: center;
-  gap: var(--sp-2);
-  padding: var(--sp-2) var(--sp-4);
-  border-block-end: var(--bw) solid var(--border);
-}
-
-.tool-select-label {
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-}
-
-.tool-select {
-  block-size: var(--control-h);
-  padding-inline: var(--sp-2);
-  border: var(--bw) solid var(--border);
-  border-radius: var(--r-sm);
-  background: var(--surface-2);
-  color: var(--text);
-  font-size: var(--fs-sm);
-}
-
-.chat-empty {
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: var(--sp-3);
-  min-block-size: 0;
-  overflow: auto;
-  padding: var(--sp-6) var(--sp-5);
-  text-align: center;
-}
-
-.empty-mark {
-  display: grid;
-  place-items: center;
-  inline-size: var(--sp-7);
-  block-size: var(--sp-7);
-  border: var(--bw) solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface-2);
-}
-
-.chat-empty h1 {
-  font-size: var(--fs-xl);
-  line-height: 1.3;
-}
-
-.empty-detail {
-  max-inline-size: 34rem;
-  color: var(--text-dim);
-  line-height: 1.6;
-}
-
-.composer {
-  display: flex;
-  flex-direction: column;
-  gap: var(--sp-2);
-  flex: 0 0 auto;
-  min-block-size: var(--composer-min-h);
-  margin: 0 var(--sp-4) var(--sp-4);
-  padding: var(--sp-3);
-  border: var(--bw) solid var(--border);
-  border-radius: var(--r-lg);
-  background: var(--surface);
-}
-
-.composer-input {
-  inline-size: 100%;
-  min-block-size: var(--sp-6);
-  padding: var(--sp-1) 0;
-  border: 0;
-  resize: none;
-  background: transparent;
-  color: var(--text);
-  line-height: 1.5;
-}
-
-.composer-input:disabled {
-  color: var(--text-dim);
-  cursor: not-allowed;
-}
-
-.composer-bar {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-2);
-}
-
-.composer-spacer {
-  flex: 1 1 auto;
-}
-
-.meta-pill {
-  overflow: hidden;
-  max-inline-size: 14rem;
-  padding: var(--sp-1) var(--sp-2);
-  border: var(--bw) solid var(--border);
-  border-radius: var(--r-pill);
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-@media (max-width: 56.25rem) {
-  .tool-rail-desktop {
-    display: none;
-  }
-
-  .chat-toolbar {
-    display: flex;
-  }
 }
 </style>

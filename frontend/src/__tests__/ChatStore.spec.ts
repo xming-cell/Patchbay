@@ -1,0 +1,229 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia, setActivePinia } from 'pinia'
+
+import { setLocalToken } from '../api/profiles'
+import { useChatStore } from '../stores/chat'
+
+function jsonResponse(body: unknown, status = 200): Response {
+  return {
+    ok: status >= 200 && status < 300,
+    status,
+    json: () => Promise.resolve(body),
+  } as unknown as Response
+}
+
+function sseResponse(chunks: string[]): Response {
+  const encoder = new TextEncoder()
+  const body = new ReadableStream<Uint8Array>({
+    start(controller) {
+      for (const chunk of chunks) {
+        controller.enqueue(encoder.encode(chunk))
+      }
+      controller.close()
+    },
+  })
+  return { ok: true, status: 200, body } as unknown as Response
+}
+
+function frame(payload: unknown): string {
+  return 'data: ' + JSON.stringify(payload) + '\n\n'
+}
+
+const session = {
+  session_id: 's1',
+  profile_id: 'p1',
+  cwd: '/home/dev/project',
+  state: 'open',
+  cli_session_id: null,
+  total_cost_usd: 0,
+  model: 'claude-sonnet-4-5',
+  effort: 'high',
+}
+
+const selection = {
+  profileId: 'p1',
+  cwd: '/home/dev/project',
+  model: 'claude-sonnet-4-5',
+  effort: 'high' as const,
+}
+
+describe('chat store', () => {
+  beforeEach(() => {
+    setLocalToken('test-token')
+    setActivePinia(createPinia())
+  })
+
+  afterEach(() => {
+    setLocalToken(null)
+    vi.unstubAllGlobals()
+  })
+
+  it('opens a session, streams text and applies usage', async () => {
+    const calls: Array<{ url: string; body: string | null }> = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        calls.push({ url, body: typeof init?.body === 'string' ? init.body : null })
+        if (url === '/api/chat/sessions') {
+          return jsonResponse(session)
+        }
+        return sseResponse([
+          frame({ type: 'session_started', seq: 0, session_id: 's1', model: 'm', cwd: '/tmp', tools: [], permission_mode: null }),
+          frame({ type: 'assistant_delta', seq: 1, text: '你' }),
+          frame({ type: 'assistant_delta', seq: 2, text: '好' }),
+          frame({ type: 'result', seq: 3, subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, total_cost_usd: 0.01, usage: { input_tokens: 3, output_tokens: 4 }, result_text: null, session_id: 's1' }),
+          frame({ type: 'turn_end', seq: 4, reason: 'completed' }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    const sent = await store.send('hello', selection)
+
+    expect(sent).toBe(true)
+    expect(calls[0]?.url).toBe('/api/chat/sessions')
+    expect(JSON.parse(calls[0]?.body ?? '{}')).toMatchObject({
+      profile_id: 'p1',
+      cwd: '/home/dev/project',
+      model: 'claude-sonnet-4-5',
+      effort: 'high',
+    })
+    expect(store.transcript.items).toHaveLength(2)
+    expect(store.transcript.items[0]).toMatchObject({ kind: 'message', role: 'user', text: 'hello' })
+    expect(store.transcript.items[1]).toMatchObject({
+      kind: 'message',
+      role: 'assistant',
+      text: '你好',
+    })
+    expect(store.transcript.lastTurn).toBe('completed')
+    expect(store.transcript.usage).toEqual({
+      totalCostUsd: 0.01,
+      inputTokens: 3,
+      outputTokens: 4,
+    })
+    expect(store.locked).toBe(true)
+    expect(store.phase).toBe('idle')
+  })
+
+  it('renders tool cards and keeps the assistant bubble above them', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/chat/sessions') {
+          return jsonResponse(session)
+        }
+        return sseResponse([
+          frame({ type: 'assistant_delta', seq: 1, text: '我先看一下。' }),
+          frame({ type: 'tool_use', seq: 2, tool_use_id: 't1', name: 'Read', input: { file_path: '/a.ts' } }),
+          frame({ type: 'tool_result', seq: 3, tool_use_id: 't1', content: [{ type: 'text', text: 'file body' }], is_error: false }),
+          frame({ type: 'turn_end', seq: 4, reason: 'completed' }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    await store.send('look', selection)
+
+    expect(store.transcript.items).toHaveLength(3)
+    expect(store.transcript.items[1]).toMatchObject({
+      kind: 'message',
+      role: 'assistant',
+      text: '我先看一下。',
+    })
+    expect(store.transcript.items[2]).toMatchObject({
+      kind: 'tool',
+      call: { name: 'Read', input: { file_path: '/a.ts' }, result: 'file body', running: false },
+    })
+  })
+
+  it('retries a failed turn without adding another user bubble', async () => {
+    let turn = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/chat/sessions') {
+          return jsonResponse(session)
+        }
+        turn += 1
+        if (turn === 1) {
+          return jsonResponse({ code: 'chat_busy', message: 'busy' }, 409)
+        }
+        return sseResponse([
+          frame({ type: 'assistant_delta', seq: 1, text: '好了' }),
+          frame({ type: 'turn_end', seq: 2, reason: 'completed' }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    await store.send('hello', selection)
+    expect(store.canRetry).toBe(true)
+    expect(store.transcript.items).toHaveLength(1)
+
+    await store.retry()
+    expect(store.transcript.items).toHaveLength(2)
+    expect(store.transcript.items[0]).toMatchObject({ role: 'user', text: 'hello' })
+    expect(store.transcript.items[1]).toMatchObject({ role: 'assistant', text: '好了' })
+    expect(store.canRetry).toBe(false)
+  })
+
+  it('does not add a user bubble when opening the session is unauthorized', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ code: 'unauthorized', message: 'token' }, 401)),
+    )
+
+    const store = useChatStore()
+    const sent = await store.send('hello', selection)
+
+    expect(sent).toBe(false)
+    expect(store.transcript.items).toHaveLength(0)
+    expect(store.unauthorized).toBe(true)
+    expect(store.error).toContain('本地访问令牌')
+  })
+
+  it('stops once and keeps reading until the interrupted turn ends', async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array> | null = null
+    let interrupts = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/api/chat/sessions') {
+          return jsonResponse(session)
+        }
+        if (url.endsWith('/interrupt')) {
+          interrupts += 1
+          return jsonResponse({ ok: true })
+        }
+        const body = new ReadableStream<Uint8Array>({
+          start(controller) {
+            streamController = controller
+            controller.enqueue(new TextEncoder().encode(frame({ type: 'assistant_delta', seq: 1, text: '半截' })))
+          },
+        })
+        return { ok: true, status: 200, body } as unknown as Response
+      }),
+    )
+
+    const store = useChatStore()
+    const sending = store.send('hello', selection)
+    await vi.waitFor(() => expect(streamController).not.toBeNull())
+    await vi.waitFor(() => expect(store.phase).toBe('streaming'))
+
+    await store.stop()
+    await store.stop()
+    expect(interrupts).toBe(1)
+    expect(store.phase).toBe('stopping')
+
+    streamController!.enqueue(new TextEncoder().encode(frame({ type: 'turn_end', seq: 2, reason: 'interrupted' })))
+    streamController!.close()
+    await sending
+
+    expect(store.phase).toBe('idle')
+    expect(store.transcript.items[1]).toMatchObject({ role: 'assistant', text: '半截' })
+    expect(store.transcript.lastTurn).toBe('interrupted')
+    expect(store.canRetry).toBe(false)
+  })
+})

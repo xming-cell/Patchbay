@@ -474,3 +474,37 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   把轮内错误冒泡成 HTTP 5xx（流已开始，状态码改不了，只能事件化）。
 - 落地：008 `backend/src/app/api/chat.py`、`services/chat.py`、`schemas/chat.py`；前端消费在 009。
 
+## ADR-027 009 Chat UI：工作区点选、逐会话覆盖、Markdown、仅空失败重试、009 不落盘
+
+- 背景：008 已有 SSE 与中断，但前端仍是 006 骨架；009 要让 `/ai` 真正能选目录、发消息、看工具调用。
+  需要先定「目录怎么来」「模型怎么选」「消息怎么渲染」「失败怎么重试」「历史什么时候做」。
+- 决定：
+  1. **工作区用应用内弹窗 + 本地目录 API，不用原生目录选择框、不手输路径**。新增受 Bearer 保护的
+     `GET /api/workspaces?path=`，默认主目录、只列子目录、带父级与快捷入口。理由：手输路径容易错，
+     原生 Windows 对话框不可跨平台、也难在 WSL 自测；API 能复用现有 token 与错误码，前端只做列表。
+     代价：多一个后端端点与路径归一化测试；目录读取仍受当前进程权限约束。
+  2. **model / effort 按会话覆盖，打开时定值并随 resume 保留**。`OpenChatSessionRequest` 增加可选
+     `model`/`effort`，生效值 = 请求值或 Profile 默认值；model 必须在该 Profile `model_map` 的非空值里，
+     否则 400 `chat_model_invalid` 且不 spawn。理由：用户要在首条消息前试不同模型/强度，但不该为此
+     改全局 Profile；打开时定值也让「首条消息后锁定」有明确的服务端依据。代价：请求面变大，
+     每个会话的覆盖值要跟着 resume 走。
+  3. **助手 Markdown 用 marked + DOMPurify，用户消息纯文本**。理由：流式期间需要反复整体重渲染，
+     成熟解析器 + 白名单清洗比手写正则可靠；用户输入不解析 Markdown，直接插值转义。代价：新增两个
+     前端依赖；清洗策略要随 marked 输出变化维护（链接统一补 `target=_blank` / `rel=noopener noreferrer`）。
+     已否决：`v-html` 直出（XSS）、自写 Markdown 子集（代码块/表格很快不够用）。
+  4. **只有「空失败」可重试，interrupted 永不重试**。失败且本轮没有助手文本、没有工具卡片时才显示重试；
+     重试复用同一会话与上一条用户原文，不新增用户气泡。理由：已有半截输出或工具卡片时重发可能重复执行
+     有副作用的工具，且会把两轮内容混在一起；interrupted 是用户主动停止，不应诱导重发。代价：已有半截
+     文本的失败只能新建对话；会话 404 时重试要引导新建而不是静默重开。
+  5. **009 不持久化消息，只把最近 5 个工作区放 localStorage**。理由：消息历史需要 schema、保留策略、
+     清理入口与跨重启 resume，属于 010；009 先做「打开就能聊」，避免半套存储以后再迁移。代价：刷新即丢
+     transcript；最近工作区只是便利列表，不存消息内容。
+- 理由：五项都围绕「首条消息前可配置、首条消息后稳定」；把目录、模型、渲染、重试、存储分别定死，
+  前端状态机才能只依赖会话快照与 SSE 事件，不依赖页面刷新后的隐含状态。
+- 已否决：手输 cwd（易错、无法浏览）；每个模型改一次 Profile（污染配置、切换成本高）；直出 HTML；
+  失败一律可重试；009 顺手做 history.db（范围过大，和 010 冲突）。
+- 落地：009 `backend/src/app/api/workspaces.py`、`services/workspace_browser.py`、
+  `schemas/workspace.py`、`api/chat.py`、`services/chat.py`、`services/resolver.py`；
+  前端 `api/chat.ts`、`api/workspaces.ts`、`stores/chat.ts`、`stores/chatEvents.ts`、
+  `components/chat/*`、`views/AiView.vue`。
+

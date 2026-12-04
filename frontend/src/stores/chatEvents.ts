@@ -1,0 +1,284 @@
+import type {
+  ChatEvent,
+  SessionStartedEvent,
+  TurnEndEvent,
+} from '../api/chat'
+
+export type TurnReason = 'completed' | 'interrupted' | 'failed'
+
+export interface ChatMessage {
+  kind: 'message'
+  id: string
+  role: 'user' | 'assistant'
+  text: string
+}
+
+export interface ToolCall {
+  id: string
+  toolUseId: string
+  name: string
+  input: Record<string, unknown>
+  result: string | null
+  isError: boolean
+  running: boolean
+}
+
+export interface ToolItem {
+  kind: 'tool'
+  id: string
+  call: ToolCall
+}
+
+export type TranscriptItem = ChatMessage | ToolItem
+
+export interface ChatUsage {
+  totalCostUsd: number | null
+  inputTokens: number | null
+  outputTokens: number | null
+}
+
+export interface ChatTranscript {
+  sessionId: string | null
+  cwd: string | null
+  model: string | null
+  items: TranscriptItem[]
+  usage: ChatUsage
+  lastTurn: TurnReason | null
+  lastError: string | null
+  lastErrorCode: string | null
+  closed: string | null
+  assistantId: string | null
+  seq: number
+}
+
+let nextId = 0
+
+function newId(prefix: string): string {
+  nextId += 1
+  return prefix + '-' + String(nextId)
+}
+
+export function createTranscript(): ChatTranscript {
+  return {
+    sessionId: null,
+    cwd: null,
+    model: null,
+    items: [],
+    usage: { totalCostUsd: null, inputTokens: null, outputTokens: null },
+    lastTurn: null,
+    lastError: null,
+    lastErrorCode: null,
+    closed: null,
+    assistantId: null,
+    seq: 0,
+  }
+}
+
+export function withUserMessage(state: ChatTranscript, text: string): ChatTranscript {
+  const message: ChatMessage = {
+    kind: 'message',
+    id: newId('user'),
+    role: 'user',
+    text,
+  }
+  return {
+    ...state,
+    items: [...state.items, message],
+    assistantId: null,
+    lastTurn: null,
+    lastError: null,
+    lastErrorCode: null,
+  }
+}
+
+export function beginTurn(state: ChatTranscript): ChatTranscript {
+  return {
+    ...state,
+    assistantId: null,
+    lastTurn: null,
+    lastError: null,
+    lastErrorCode: null,
+  }
+}
+
+function numberValue(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) ? value : null
+}
+
+function textPart(part: unknown): string {
+  if (typeof part === 'string') {
+    return part
+  }
+  if (typeof part === 'object' && part !== null) {
+    const text = (part as { text?: unknown }).text
+    if (typeof text === 'string') {
+      return text
+    }
+  }
+  try {
+    return JSON.stringify(part)
+  } catch {
+    return String(part)
+  }
+}
+
+export function toolResultText(
+  content: string | Array<Record<string, unknown>> | null,
+): string {
+  if (content === null) {
+    return ''
+  }
+  if (typeof content === 'string') {
+    return content
+  }
+  return content.map(textPart).join('\n')
+}
+
+function updateTool(
+  items: TranscriptItem[],
+  toolUseId: string,
+  update: (call: ToolCall) => ToolCall,
+): TranscriptItem[] {
+  let updated = false
+  const result = items.map((item) => {
+    if (updated || item.kind !== 'tool' || item.call.toolUseId !== toolUseId) {
+      return item
+    }
+    updated = true
+    return { ...item, call: update(item.call) }
+  })
+  return result
+}
+
+function addTool(
+  state: ChatTranscript,
+  toolUseId: string,
+  name: string,
+  input: Record<string, unknown>,
+  result: string | null,
+  isError: boolean,
+): ChatTranscript {
+  const call: ToolCall = {
+    id: newId('tool'),
+    toolUseId,
+    name,
+    input,
+    result,
+    isError,
+    running: result === null && !isError,
+  }
+  const item: ToolItem = { kind: 'tool', id: call.id, call }
+  return { ...state, items: [...state.items, item] }
+}
+
+export function applyChatEvent(state: ChatTranscript, event: ChatEvent): ChatTranscript {
+  switch (event.type) {
+    case 'session_started': {
+      const started: SessionStartedEvent = event
+      return {
+        ...state,
+        sessionId: started.session_id,
+        model: started.model,
+        cwd: started.cwd,
+        seq: event.seq,
+      }
+    }
+    case 'assistant_delta': {
+      let assistantId = state.assistantId
+      let items = state.items
+      if (assistantId === null || !items.some((item) => item.id === assistantId)) {
+        const message: ChatMessage = {
+          kind: 'message',
+          id: newId('assistant'),
+          role: 'assistant',
+          text: event.text,
+        }
+        assistantId = message.id
+        items = [...items, message]
+      } else {
+        const target = assistantId
+        items = items.map((item) =>
+          item.kind === 'message' && item.id === target
+            ? { ...item, text: item.text + event.text }
+            : item,
+        )
+      }
+      return { ...state, items, assistantId, seq: event.seq }
+    }
+    case 'tool_use': {
+      const withTool = addTool(state, event.tool_use_id, event.name, event.input, null, false)
+      return { ...withTool, seq: event.seq }
+    }
+    case 'tool_result': {
+      const content = toolResultText(event.content)
+      const hasTool = state.items.some(
+        (item) => item.kind === 'tool' && item.call.toolUseId === event.tool_use_id,
+      )
+      const source = hasTool
+        ? state
+        : addTool(state, event.tool_use_id, 'tool', {}, null, event.is_error)
+      const items = updateTool(source.items, event.tool_use_id, (call) => ({
+        ...call,
+        result: content,
+        isError: event.is_error,
+        running: false,
+      }))
+      return { ...source, items, seq: event.seq }
+    }
+    case 'result': {
+      const totalCostUsd =
+        numberValue(event.total_cost_usd) ?? state.usage.totalCostUsd
+      return {
+        ...state,
+        usage: {
+          totalCostUsd,
+          inputTokens: numberValue(event.usage.input_tokens) ?? state.usage.inputTokens,
+          outputTokens: numberValue(event.usage.output_tokens) ?? state.usage.outputTokens,
+        },
+        seq: event.seq,
+      }
+    }
+    case 'error':
+      return {
+        ...state,
+        lastError: event.message,
+        lastErrorCode: event.code,
+        seq: event.seq,
+      }
+    case 'closed':
+      return {
+        ...state,
+        closed: event.reason,
+        lastError: '会话已关闭，请新建对话。',
+        lastErrorCode: 'chat_closed',
+        seq: event.seq,
+      }
+    case 'turn_end': {
+      const end: TurnEndEvent = event
+      const items = state.items.map((item) =>
+        item.kind === 'tool' && item.call.running
+          ? { ...item, call: { ...item.call, running: false } }
+          : item,
+      )
+      return {
+        ...state,
+        items,
+        lastTurn: end.reason,
+        assistantId: null,
+        seq: event.seq,
+      }
+    }
+    default:
+      return state
+  }
+}
+
+export function hasAssistantText(state: ChatTranscript): boolean {
+  return state.items.some(
+    (item) => item.kind === 'message' && item.role === 'assistant' && item.text.trim().length > 0,
+  )
+}
+
+export function hasToolItems(state: ChatTranscript): boolean {
+  return state.items.some((item) => item.kind === 'tool')
+}

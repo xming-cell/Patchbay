@@ -42,6 +42,29 @@ function makeProfile(): Profile {
   }
 }
 
+const listing = {
+  path: '/home/dev',
+  parent: '/home',
+  entries: [{ name: 'project', path: '/home/dev/project' }],
+  shortcuts: [{ name: '主目录', path: '/home/dev' }],
+}
+
+function installFetch(configured: boolean): string[] {
+  const calls: string[] = []
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input)
+      calls.push(url)
+      if (url.startsWith('/api/workspaces')) {
+        return makeResponse(listing)
+      }
+      return makeResponse(configured ? [makeProfile()] : [])
+    }),
+  )
+  return calls
+}
+
 function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
@@ -59,19 +82,19 @@ describe('AiView', () => {
   })
 
   it('shows the unconfigured empty state and disables the composer', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => makeResponse([])))
+    installFetch(false)
     const wrapper = mountView()
     await flushPromises()
 
     expect(wrapper.text()).toContain('还没有默认配置')
     expect(wrapper.text()).toContain('先添加一份配置并设为默认')
     expect(wrapper.find('textarea').attributes('disabled')).toBeDefined()
-    expect(wrapper.find('textarea').attributes('placeholder')).toContain('对话后端尚未接入')
+    expect(wrapper.find('textarea').attributes('placeholder')).toContain('先添加默认配置')
     expect(wrapper.find('[aria-label="发送"]').attributes('disabled')).toBeDefined()
   })
 
   it('keeps the topbar inside the chat column', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => makeResponse([])))
+    installFetch(false)
     const wrapper = mountView()
     await flushPromises()
 
@@ -81,7 +104,7 @@ describe('AiView', () => {
   })
 
   it('opens the config drawer from the empty state', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => makeResponse([])))
+    installFetch(false)
     const wrapper = mountView()
     await flushPromises()
 
@@ -91,13 +114,28 @@ describe('AiView', () => {
   })
 
   it('shows the default profile model and effort when configured', async () => {
-    vi.stubGlobal('fetch', vi.fn(async () => makeResponse([makeProfile()])))
+    installFetch(true)
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('对话后端尚未接入')
+    expect(wrapper.text()).toContain('选择一个工作区开始')
     expect(wrapper.text()).toContain('claude-sonnet-4-5')
     expect(wrapper.text()).toContain('Effort: high')
     expect(wrapper.text()).toContain('主配置')
+    expect(wrapper.get('.workspace-chip').text()).toContain('选择工作区')
+    expect(wrapper.find('textarea').attributes('placeholder')).toContain('先选择一个工作区')
+  })
+
+  it('opens the workspace picker and lists directories', async () => {
+    const calls = installFetch(true)
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('.chat-empty button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('选择工作区')
+    expect(wrapper.text()).toContain('project')
+    expect(calls.some((url) => url.startsWith('/api/workspaces'))).toBe(true)
   })
 })

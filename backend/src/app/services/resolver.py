@@ -104,9 +104,17 @@ class ResolverService:
         self._paths = paths
         self._secrets = secrets if secrets is not None else create_secret_store(paths)
 
-    def resolve(self, profile: Profile) -> ResolvedConfig:
+    def resolve(
+        self,
+        profile: Profile,
+        *,
+        model: str | None = None,
+        effort: EffortLevel | None = None,
+    ) -> ResolvedConfig:
         warnings: list[str] = []
         env: dict[str, str] = {}
+        effective_model = model if model is not None else profile.model_map.main
+        effective_effort = effort if effort is not None else profile.effort
 
         if profile.base_url:
             env["ANTHROPIC_BASE_URL"] = profile.base_url
@@ -122,8 +130,8 @@ class ResolverService:
         else:
             warnings.append("Profile 使用 auth_kind=none,未注入任何鉴权变量")
 
-        if profile.model_map.main:
-            env["ANTHROPIC_MODEL"] = profile.model_map.main
+        if effective_model:
+            env["ANTHROPIC_MODEL"] = effective_model
         else:
             warnings.append("Profile 未设置主模型,沿用 Claude Code 默认模型")
         model_map = profile.model_map.model_dump()
@@ -132,27 +140,41 @@ class ResolverService:
             if value:
                 env[env_key] = value
 
-        if profile.effort is not None:
-            env["CLAUDE_CODE_EFFORT_LEVEL"] = profile.effort.value
+        if effective_effort is not None:
+            env["CLAUDE_CODE_EFFORT_LEVEL"] = effective_effort.value
         else:
             warnings.append("Profile 未设置 effort,沿用 Claude Code 默认值")
 
         env.update(profile.extra_env)
+        # Per-session overrides are authoritative even if extra_env repeats these keys.
+        if effective_model:
+            env["ANTHROPIC_MODEL"] = effective_model
+        else:
+            env.pop("ANTHROPIC_MODEL", None)
+        if effective_effort is not None:
+            env["CLAUDE_CODE_EFFORT_LEVEL"] = effective_effort.value
+        else:
+            env.pop("CLAUDE_CODE_EFFORT_LEVEL", None)
         return ResolvedConfig(
             tool_id=profile.tool_id,
             profile_id=profile.id,
             base_url=profile.base_url,
-            model=profile.model_map.main,
-            effort=profile.effort,
+            model=effective_model,
+            effort=effective_effort,
             config_dir=str(self._paths.claude_dir),
             env=env,
             warnings=warnings,
         )
 
     def build_environment(
-        self, profile: Profile, base: Mapping[str, str] | None = None
+        self,
+        profile: Profile,
+        base: Mapping[str, str] | None = None,
+        *,
+        model: str | None = None,
+        effort: EffortLevel | None = None,
     ) -> dict[str, str]:
-        resolved = self.resolve(profile)
+        resolved = self.resolve(profile, model=model, effort=effort)
         environment = clean_inherited_environment(base if base is not None else os.environ)
         environment.update(resolved.env)
         return environment

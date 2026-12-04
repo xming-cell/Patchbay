@@ -1,0 +1,167 @@
+<script setup lang="ts">
+import { nextTick, ref } from 'vue'
+import { ArrowUp, Paperclip, Square } from 'lucide-vue-next'
+import Button from '../ui/Button.vue'
+
+const props = withDefaults(
+  defineProps<{
+    modelValue: string
+    disabled?: boolean
+    canSend?: boolean
+    streaming?: boolean
+    stopping?: boolean
+    placeholder?: string
+  }>(),
+  {
+    disabled: false,
+    canSend: false,
+    streaming: false,
+    stopping: false,
+    placeholder: '输入消息，Enter 发送，Shift+Enter 换行',
+  },
+)
+
+const emit = defineEmits<{
+  'update:modelValue': [value: string]
+  send: []
+  stop: []
+}>()
+
+const textarea = ref<HTMLTextAreaElement | null>(null)
+
+function onInput(event: Event): void {
+  const target = event.target as HTMLTextAreaElement | null
+  emit('update:modelValue', target?.value ?? '')
+}
+
+function insertReference(): void {
+  const element = textarea.value
+  const value = props.modelValue
+  const start = element?.selectionStart ?? value.length
+  const end = element?.selectionEnd ?? value.length
+  const next = value.slice(0, start) + '@' + value.slice(end)
+  emit('update:modelValue', next)
+  void nextTick(() => {
+    element?.focus()
+    element?.setSelectionRange(start + 1, start + 1)
+  })
+}
+
+function onKeydown(event: KeyboardEvent): void {
+  if (event.key !== 'Enter' || event.shiftKey) {
+    return
+  }
+  if (event.isComposing || event.keyCode === 229) {
+    return
+  }
+  event.preventDefault()
+  if (props.canSend && !props.streaming) {
+    emit('send')
+  }
+}
+
+function onSubmit(): void {
+  if (props.streaming) {
+    if (!props.stopping) {
+      emit('stop')
+    }
+    return
+  }
+  if (props.canSend) {
+    emit('send')
+  }
+}
+</script>
+
+<template>
+  <form class="composer" aria-label="消息输入" @submit.prevent="onSubmit">
+    <textarea
+      ref="textarea"
+      class="composer-input"
+      rows="2"
+      :value="modelValue"
+      :disabled="disabled"
+      :placeholder="placeholder"
+      aria-label="消息输入"
+      @input="onInput"
+      @keydown="onKeydown"
+    />
+    <div class="composer-bar">
+      <Button
+        variant="ghost"
+        :disabled="disabled || streaming"
+        title="在光标处插入 @ 文件引用"
+        @click="insertReference"
+      >
+        <Paperclip :size="16" />
+        <span>@文件</span>
+      </Button>
+      <span class="composer-spacer" />
+      <slot name="meta" />
+      <Button
+        size="icon"
+        :variant="streaming ? 'ghost' : 'primary'"
+        :disabled="streaming ? stopping : !canSend"
+        :title="streaming ? '停止生成' : '发送'"
+        :aria-label="streaming ? '停止' : '发送'"
+        @click="onSubmit"
+      >
+        <Square v-if="streaming" :size="14" />
+        <ArrowUp v-else :size="16" />
+      </Button>
+    </div>
+  </form>
+</template>
+
+<style scoped>
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  flex: 0 0 auto;
+  min-block-size: var(--composer-min-h);
+  margin: 0 var(--sp-4) var(--sp-4);
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.composer:focus-within {
+  border-color: var(--border-strong);
+}
+
+.composer-input {
+  inline-size: 100%;
+  max-block-size: 14rem;
+  min-block-size: 2.8rem;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text);
+  font-family: var(--font-sans);
+  font-size: var(--fs-base);
+  line-height: 1.55;
+  resize: none;
+}
+
+.composer-input::placeholder {
+  color: var(--text-dim);
+}
+
+.composer-input:disabled {
+  cursor: not-allowed;
+}
+
+.composer-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-inline-size: 0;
+}
+
+.composer-spacer {
+  flex: 1 1 auto;
+}
+</style>
