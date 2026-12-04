@@ -113,7 +113,7 @@ function displayedValue(): string {
 .chip {
   padding: 0.1rem 0.4rem;
   border: thin solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: var(--code-bg);
   font-family: var(--mono);
   font-size: 0.75rem;

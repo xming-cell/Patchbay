@@ -301,7 +301,7 @@ onMounted(() => {
 .tabs button {
   padding: 0.35rem 0.7rem;
   border: thin solid var(--border);
-  border-radius: 999px;
+  border-radius: var(--r-pill);
   background: transparent;
   color: var(--text);
 }

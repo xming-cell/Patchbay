@@ -1,26 +1,42 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
-import ConfigView from '../views/ConfigView.vue'
+import AiView from '../views/AiView.vue'
 import EnvView from '../views/EnvView.vue'
-import HomeView from '../views/HomeView.vue'
+import StyleGuideView from '../views/StyleGuideView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
   routes: [
     {
       path: '/',
-      name: 'home',
-      component: HomeView,
+      redirect: '/ai',
     },
     {
-      path: '/config',
-      name: 'config',
-      component: ConfigView,
+      path: '/ai',
+      name: 'ai',
+      component: AiView,
     },
     {
       path: '/env',
       name: 'env',
       component: EnvView,
+    },
+    {
+      path: '/styleguide',
+      name: 'styleguide',
+      component: StyleGuideView,
+    },
+    {
+      path: '/config',
+      redirect: '/ai',
+    },
+    {
+      path: '/providers',
+      redirect: '/ai',
+    },
+    {
+      path: '/:pathMatch(.*)*',
+      redirect: '/ai',
     },
   ],
 })

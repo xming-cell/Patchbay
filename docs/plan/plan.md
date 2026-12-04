@@ -117,7 +117,7 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 - 线框、状态、tokens 全部在 `docs/plan/frontend-plan.md`。
 ## 9. 里程碑与任务卡
 
-已完成：**001 骨架**、**002 运行时契约**、**003 Agent SDK 常驻 spike**、**004 Tool / Profile Registry + Doctor**（2026-12-02）、**005 环境变量只读 + 原生入口**（2026-12-03，验收见 `specs/005-env-vars/spec.md`）。下一张：**006 模块壳 + 左导航**（004、005 下游）。
+已完成：**001 骨架**、**002 运行时契约**、**003 Agent SDK 常驻 spike**、**004 Tool / Profile Registry + Doctor**（2026-12-02）、**005 环境变量只读 + 原生入口**（2026-12-03）、**006 模块壳 + 左导航 + AI 工作台骨架**（2026-12-04，验收见 `specs/006-module-shell/spec.md`）。下一张：**007 SDK chat 后端 A**（003、004 下游）。
 
 | 编号 | 卡名 | 产出 / DoD | 依赖 | 预估 |
 |---|---|---|---|---|

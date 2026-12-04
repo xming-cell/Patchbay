@@ -22,13 +22,6 @@ const statusLabel: Record<DoctorState, string> = {
   fail: '失败',
 }
 
-const statusGlyph: Record<DoctorState, string> = {
-  untested: '○',
-  running: '◌',
-  pass: '✓',
-  fail: '✕',
-}
-
 const sourceLabel: Record<Profile['source'], string> = {
   manual: '手动',
   native: '本机',
@@ -181,6 +174,17 @@ function selectDefault(profile: Profile): void {
   }
 }
 
+function selectDefaultById(event: Event): void {
+  const id = (event.target as HTMLSelectElement).value
+  if (id === '') {
+    return
+  }
+  const profile = store.profiles.find((item) => item.id === id)
+  if (profile !== undefined) {
+    selectDefault(profile)
+  }
+}
+
 function testProfile(profile: Profile): void {
   void store.runTest(profile.id)
 }
@@ -230,19 +234,25 @@ onMounted(() => {
 </script>
 
 <template>
-  <main class="config">
-    <header class="page-head">
-      <div>
-        <h1>配置</h1>
-        <p class="lead">本页只写 Patchbay 自己的配置，不写 ~/.claude、CC Switch DB、系统环境变量。</p>
-      </div>
-      <div class="head-actions">
-        <button type="button" data-testid="create-profile" @click="startCreate">手动添加</button>
-        <button type="button" data-testid="open-import" :disabled="store.previewing" @click="openImport">
-          从 CC Switch 导入
-        </button>
-      </div>
-    </header>
+  <div class="config">
+    <h1 class="visually-hidden">配置</h1>
+
+    <div class="default-picker">
+      <label class="default-picker-label" for="default-profile-select">默认配置</label>
+      <select
+        id="default-profile-select"
+        class="default-select"
+        :value="store.defaultProfile?.id ?? ''"
+        :disabled="store.loading || store.profiles.length === 0"
+        @change="selectDefaultById"
+      >
+        <option value="">未选择</option>
+        <option v-for="profile in store.profiles" :key="profile.id" :value="profile.id">
+          {{ profile.name }}
+        </option>
+      </select>
+      <p class="hint">新对话默认使用这份配置；已有对话不跟着改。</p>
+    </div>
 
     <section v-if="!tokenReady" class="auth" data-testid="auth-panel">
       <p>本地 API 需要 <code>runtime.json</code> 里的访问令牌；粘贴后只保存在内存。</p>
@@ -297,12 +307,12 @@ onMounted(() => {
             <span class="badge">{{ profile.has_secret ? '已保存 token' : 'token 缺失' }}</span>
           </div>
           <div class="profile-meta">
-            <span>{{ hostOf(profile.base_url) }}</span>
             <span>{{ profile.model_map.main ?? '未指定模型' }}</span>
+            <span>{{ hostOf(profile.base_url) }}</span>
             <span v-if="profile.effort">{{ profile.effort }}</span>
           </div>
           <div class="doctor" :data-state="store.doctorState(profile.id)">
-            <span aria-hidden="true">{{ statusGlyph[store.doctorState(profile.id)] }}</span>
+            <span class="status-dot" :data-state="store.doctorState(profile.id)" />
             <span>{{ statusLabel[store.doctorState(profile.id)] }}</span>
             <span v-if="store.doctorDetail(profile.id)" class="doctor-detail">
               {{ store.doctorDetail(profile.id) }}
@@ -328,53 +338,55 @@ onMounted(() => {
 
     <form v-if="editorOpen" class="editor" data-testid="profile-editor" @submit.prevent="save">
       <h2>{{ editingId === null ? '新建配置' : '编辑配置' }}</h2>
-      <label class="field">
-        名称
-        <input v-model="form.name" data-testid="field-name" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        Base URL
-        <input v-model="form.base_url" data-testid="field-base-url" type="url" autocomplete="off" />
-      </label>
-      <label class="field">
-        Model
-        <input v-model="form.model" data-testid="field-model" type="text" autocomplete="off" />
-      </label>
-      <label class="field">
-        Effort
-        <select v-model="form.effort" data-testid="field-effort">
-          <option value="">未设置</option>
-          <option value="low">low</option>
-          <option value="medium">medium</option>
-          <option value="high">high</option>
-          <option value="xhigh">xhigh</option>
-          <option value="max">max</option>
-        </select>
-      </label>
-      <label class="field">
-        鉴权方式
-        <select v-model="form.auth_kind" data-testid="field-auth-kind">
-          <option value="auth_token">Bearer token</option>
-          <option value="api_key">API key</option>
-          <option value="none">无鉴权</option>
-        </select>
-      </label>
-      <label class="field">
-        Token
-        <input
-          v-model="form.secret"
-          data-testid="field-secret"
-          type="password"
-          autocomplete="off"
-          :placeholder="
-            editingProfile?.has_secret === true
-              ? '已保存，留空不修改'
-              : editingId === null
-                ? '可留空'
-                : '未保存'
-          "
-        />
-      </label>
+      <div class="editor-grid">
+        <label class="field">
+          名称
+          <input v-model="form.name" data-testid="field-name" type="text" autocomplete="off" />
+        </label>
+        <label class="field">
+          Base URL
+          <input v-model="form.base_url" data-testid="field-base-url" type="url" autocomplete="off" />
+        </label>
+        <label class="field">
+          Model
+          <input v-model="form.model" data-testid="field-model" type="text" autocomplete="off" />
+        </label>
+        <label class="field">
+          Effort
+          <select v-model="form.effort" data-testid="field-effort">
+            <option value="">未设置</option>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+            <option value="xhigh">xhigh</option>
+            <option value="max">max</option>
+          </select>
+        </label>
+        <label class="field">
+          鉴权方式
+          <select v-model="form.auth_kind" data-testid="field-auth-kind">
+            <option value="auth_token">Bearer token</option>
+            <option value="api_key">API key</option>
+            <option value="none">无鉴权</option>
+          </select>
+        </label>
+        <label class="field">
+          Token
+          <input
+            v-model="form.secret"
+            data-testid="field-secret"
+            type="password"
+            autocomplete="off"
+            :placeholder="
+              editingProfile?.has_secret === true
+                ? '已保存，留空不修改'
+                : editingId === null
+                  ? '可留空'
+                  : '未保存'
+            "
+          />
+        </label>
+      </div>
       <label v-if="editingProfile?.has_secret === true" class="checkbox">
         <input v-model="form.clear_secret" type="checkbox" /> 清除已保存的 token
       </label>
@@ -437,77 +449,113 @@ onMounted(() => {
     </section>
 
     <p v-if="importMessage" class="hint" data-testid="import-message">{{ importMessage }}</p>
-  </main>
+
+    <footer class="config-foot">
+      <div class="foot-actions">
+        <button type="button" data-testid="create-profile" @click="startCreate">手动添加</button>
+        <button type="button" data-testid="open-import" :disabled="store.previewing" @click="openImport">
+          从 CC Switch 导入
+        </button>
+      </div>
+      <p class="hint">本页只写 Patchbay 自己的配置；不写 ~/.claude、CC Switch DB、系统环境变量。项目 settings / hooks / MCP 未加载。</p>
+    </footer>
+  </div>
 </template>
 
 <style scoped>
 .config {
-  max-width: 60rem;
-  margin: 0 auto;
-  padding: 1.5rem;
-  text-align: left;
-}
-
-.page-head {
   display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
+  flex-direction: column;
+  gap: var(--sp-4);
+  max-inline-size: 60rem;
+  margin: 0 auto;
+  text-align: start;
 }
 
-.page-head h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.75rem;
-  letter-spacing: 0;
+.visually-hidden {
+  position: absolute;
+  overflow: hidden;
+  inline-size: var(--bw);
+  block-size: var(--bw);
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
-.lead,
+.default-picker {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+}
+
+.default-picker-label {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.default-select,
+.field input,
+.field select,
+.auth-row input {
+  block-size: var(--control-h);
+  padding-inline: var(--sp-2);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-sm);
+  background: var(--bg);
+  color: var(--text);
+  font: inherit;
+}
+
+.default-select:focus,
+.field input:focus,
+.field select:focus,
+.auth-row input:focus {
+  outline: var(--bw) solid var(--accent);
+  outline-offset: var(--bw);
+}
+
 .hint,
 .empty {
-  color: var(--text);
-  font-size: 0.875rem;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
   line-height: 1.6;
 }
 
-.hint,
-.empty {
-  margin: 0.75rem 0;
-}
-
 .error {
-  margin: 0.75rem 0;
-  padding: 0.5rem 0.75rem;
-  border-inline-start: 0.18rem solid var(--accent);
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: var(--bw) solid var(--accent);
+  border-radius: var(--r-sm);
   background: var(--accent-bg);
 }
 
 .warn {
-  margin: 0.75rem 0;
-  padding: 0.5rem 0.75rem;
-  border-inline-start: 0.18rem solid var(--accent-border);
-  font-size: 0.875rem;
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: var(--bw) solid var(--accent-border);
+  border-radius: var(--r-sm);
+  font-size: var(--fs-sm);
 }
 
 .head-actions,
 .editor-actions,
 .row-actions,
-.auth-row {
+.auth-row,
+.foot-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--sp-2);
   align-items: center;
 }
 
 .auth,
 .editor,
 .import {
-  margin: 1rem 0;
-  padding: 1rem;
-  border: thin solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--code-bg);
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
 }
 
 .auth-row input {
@@ -522,62 +570,67 @@ onMounted(() => {
 
 .profile-list {
   display: grid;
-  gap: 0.5rem;
-  margin: 1rem 0;
+  gap: var(--sp-2);
 }
 
 .profile-row {
   display: grid;
-  grid-template-columns: auto 1fr auto;
-  gap: 0.75rem;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: var(--sp-3);
   align-items: start;
-  padding: 0.75rem;
-  border: thin solid var(--border);
-  border-radius: 0.5rem;
+  min-block-size: var(--profile-row-h);
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface);
 }
 
 .default-radio {
   display: flex;
-  gap: 0.35rem;
+  gap: var(--sp-1);
   align-items: center;
-  font-size: 0.875rem;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .profile-body {
   display: grid;
-  gap: 0.35rem;
+  gap: var(--sp-1);
+  min-inline-size: 0;
 }
 
 .profile-title {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--sp-2);
   align-items: center;
-  color: var(--text-h);
+  color: var(--text);
 }
 
 .badge {
-  padding: 0 0.4rem;
-  border: thin solid var(--border);
-  border-radius: 0.25rem;
-  font-size: 0.75rem;
-  color: var(--text);
+  padding: 0 var(--sp-1);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .profile-meta {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.75rem;
-  font-size: 0.8125rem;
-  color: var(--text);
+  gap: var(--sp-2);
+  color: var(--text-dim);
   font-family: var(--mono);
+  font-size: var(--fs-xs);
 }
 
 .doctor {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.4rem;
-  font-size: 0.8125rem;
+  gap: var(--sp-1);
+  align-items: center;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .doctor[data-state='running'] {
@@ -585,57 +638,46 @@ onMounted(() => {
 }
 
 .doctor-detail {
-  color: var(--text);
+  color: var(--text-dim);
 }
 
 .field {
   display: grid;
-  gap: 0.25rem;
-  margin-bottom: 0.75rem;
-  font-size: 0.875rem;
+  gap: var(--sp-1);
+  min-inline-size: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
-.field input,
-.field select,
-.auth-row input {
-  padding: 0.4rem 0.5rem;
-  border: thin solid var(--border);
-  border-radius: 0.35rem;
-  background: var(--bg);
-  color: var(--text-h);
-  font: inherit;
-}
-
-.field input:focus,
-.field select:focus,
-.auth-row input:focus {
-  outline: 0.12rem solid var(--accent);
-  outline-offset: 0.1rem;
+.editor-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+  gap: var(--sp-3);
 }
 
 .checkbox {
   display: flex;
-  gap: 0.4rem;
+  gap: var(--sp-1);
   align-items: center;
-  margin-bottom: 0.5rem;
-  font-size: 0.875rem;
+  margin-block: var(--sp-2);
+  font-size: var(--fs-sm);
 }
 
-button {
-  padding: 0.4rem 0.75rem;
-  border: thin solid var(--border);
-  border-radius: 0.35rem;
+.config button {
+  block-size: var(--control-h);
+  padding-inline: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-sm);
   background: var(--bg);
-  color: var(--text-h);
+  color: var(--text);
   font: inherit;
-  cursor: pointer;
 }
 
-button:hover:not(:disabled) {
+.config button:hover:not(:disabled) {
   border-color: var(--accent-border);
 }
 
-button:disabled {
+.config button:disabled {
   cursor: not-allowed;
   opacity: 0.5;
 }
@@ -643,12 +685,21 @@ button:disabled {
 .candidate {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--sp-2);
   align-items: center;
-  padding: 0.4rem 0;
+  padding-block: var(--sp-1);
 }
 
 .candidate.disabled {
   opacity: 0.5;
+}
+
+.config-foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+  margin-block-start: var(--sp-2);
+  padding-block-start: var(--sp-3);
+  border-block-start: var(--bw) solid var(--border);
 }
 </style>

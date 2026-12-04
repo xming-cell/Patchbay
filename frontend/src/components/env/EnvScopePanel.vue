@@ -102,8 +102,8 @@ const filtered = computed(() => {
 
 .visually-hidden {
   position: absolute;
-  width: 1px;
-  height: 1px;
+  width: var(--bw);
+  height: var(--bw);
   overflow: hidden;
   clip: rect(0 0 0 0);
   white-space: nowrap;

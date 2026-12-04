@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 5 张卡、110 行。
+> 覆盖 6 张卡、149 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -16,6 +16,7 @@
 | PROGRESS.md | 003 | 修改 | 003 开卡状态与下一步 |
 | PROGRESS.md | 004 | 修改 | 004 状态与未决问题 |
 | PROGRESS.md | 005 | 修改 | 005 状态、未决与下一步 |
+| PROGRESS.md | 006 | 修改 | 006 状态、未决与下一步 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
@@ -66,6 +67,7 @@
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 005 | 自动生成 | `map.py` 合并本卡文件表 |
+| docs/plan/file-map.md | 006 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
@@ -74,29 +76,62 @@
 | docs/plan/plan.md | 003 | 修改 | 修正 F-01 锚点、记录 002/003 状态 |
 | docs/plan/plan.md | 004 | 修改 | 004 标记已交付、下一张 005/006 |
 | docs/plan/plan.md | 005 | 修改 | 005 标记已交付、下一张 006 |
+| docs/plan/plan.md | 006 | 修改 | 标记 006 交付、下一张 007 |
 | docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |
 | docs/spikes/chat-runtime.md | 003 | 修改 | 追加 §9 SDK 常驻/保护/进程树实测 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |
+| frontend/index.html | 006 | 修改 | 中文 lang + Patchbay title |
 | frontend/package.json | 001 | 新建 | 前端依赖与脚本（type-check / lint / vitest） |
+| frontend/package.json | 006 | 修改 | 加 lucide-vue-next 依赖 |
+| frontend/pnpm-lock.yaml | 006 | 修改 | 同步依赖锁 |
 | frontend/src/App.vue | 001 | 新建 | 根组件 |
+| frontend/src/App.vue | 006 | 修改 | 套上 AppShell |
+| frontend/src/__tests__/AiView.spec.ts | 006 | 新建 | 空态、禁用输入、配置入口 |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |
+| frontend/src/__tests__/App.spec.ts | 006 | 修改 | 重写 / → /ai 的壳测试 |
+| frontend/src/__tests__/ConfigDrawer.spec.ts | 006 | 新建 | 抽屉打开 / 关闭、2.2 内容 |
 | frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
 | frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |
+| frontend/src/__tests__/NavRail.spec.ts | 006 | 新建 | 56 / 200、aria、设置入口 |
+| frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |
+| frontend/src/__tests__/ToolLogo.spec.ts | 006 | 新建 | logo 加载失败回退 monogram |
 | frontend/src/api/client.ts | 001 | 新建 | 统一请求封装与 `ApiError` 归一 |
 | frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |
 | frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
+| frontend/src/assets/logos/claude.svg | 006 | 新建 | 本地单色工具 logo |
+| frontend/src/components/config/ConfigDrawer.vue | 006 | 新建 | 560px 配置抽屉外壳 |
 | frontend/src/components/env/EnvScopePanel.vue | 005 | 新建 | 单个 scope 的表格、warnings 与空态 |
+| frontend/src/components/env/EnvScopePanel.vue | 006 | 修改 | visually-hidden 的 1px 改用 --bw |
 | frontend/src/components/env/EnvVarRow.vue | 005 | 新建 | 一行变量：打码、显示 / 隐藏、复制、PATH chips 与详情 |
+| frontend/src/components/env/EnvVarRow.vue | 006 | 修改 | chip 的 999px 改用 --r-pill |
 | frontend/src/components/env/TutorialDialog.vue | 005 | 新建 | 非 Windows / 打开失败时的教程弹窗 |
+| frontend/src/components/settings/SettingsDrawer.vue | 006 | 新建 | 偏好设置占位抽屉 |
+| frontend/src/components/shell/AppShell.vue | 006 | 新建 | rail + 主内容布局 |
+| frontend/src/components/shell/AppTopbar.vue | 006 | 新建 | AI 顶栏：工具 / Profile / 模型 / 动作 |
+| frontend/src/components/shell/NavRail.vue | 006 | 新建 | 56 / 200 左导航与设置入口 |
+| frontend/src/components/shell/ToolLogo.vue | 006 | 新建 | 工具 logo + 加载失败 monogram 兜底 |
+| frontend/src/components/shell/ToolRail.vue | 006 | 新建 | 200px 工具列，仅 Claude Code |
+| frontend/src/components/ui/Button.vue | 006 | 新建 | primary / ghost / danger + 图标按钮 |
+| frontend/src/components/ui/Dialog.vue | 006 | 新建 | 遮罩 + 右侧抽屉 / 居中 |
+| frontend/src/components/ui/Field.vue | 006 | 新建 | label + input + 错误行 |
 | frontend/src/main.ts | 001 | 新建 | 挂载 Vue 应用 |
+| frontend/src/main.ts | 006 | 修改 | 引入 tokens.css |
+| frontend/src/modules/tools.ts | 006 | 新建 | 前端静态工具注册（仅 Claude Code） |
 | frontend/src/router/index.ts | 001 | 新建 | 路由表 |
 | frontend/src/router/index.ts | 004 | 修改 | 加 `/config` 路由 |
 | frontend/src/router/index.ts | 005 | 修改 | 加 `/env` 路由 |
+| frontend/src/router/index.ts | 006 | 修改 | / → /ai，收编 /env，去掉 /config 页面 |
 | frontend/src/stores/profiles.ts | 004 | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
+| frontend/src/stores/shell.ts | 006 | 新建 | rail / 配置 / 设置抽屉状态 |
 | frontend/src/style.css | 001 | 新建 | 全局样式 |
+| frontend/src/styles/tokens.css | 006 | 新建 | tokens 唯一来源 + 旧变量兼容别名 |
+| frontend/src/views/AiView.vue | 006 | 新建 | AI 三栏骨架、空态与禁用输入 |
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
+| frontend/src/views/ConfigView.vue | 006 | 修改 | 改成配置抽屉内容，按 frontend-plan 2.2 重排 |
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |
+| frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |
+| frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |
 | rules/backend.md | 001 | 新建 | 后端分层（api → services → repositories）与接口约定 |
@@ -105,6 +140,7 @@
 | rules/testing.md | 001 | 新建 | 测试顺序、只测行为、边界必须覆盖 |
 | scripts/check.py | 001 | 新建 | 一键验收，串起全部检查 |
 | scripts/guards.py | 001 | 新建 | `scope` / `forbidden` / `spec` 三道门禁 |
+| scripts/guards.py | 006 | 修改 | forbidden 增加 .vue/.css 的 px / hex 检查 |
 | scripts/map.py | 001 | 新建 | 合并各卡 `log.md` 生成 `docs/plan/file-map.md`（v2 追加） |
 | scripts/spikes/003_sdk_spike.py | 003 | 新建 | 可重复的 SDK 实验脚本（describe / launch / t2b 路径边界 / t3 两轮 / t4 中断 / t5 续接 / t6 护栏 / t7 规则 / t8 进程树） |
 | specs/003-agent-sdk-spike/log.md | 003 | 新建 | 本卡文件地图与消耗 |
@@ -113,6 +149,9 @@
 | specs/004-registry-doctor/spec.md | 004 | 新建 | 004 的 DoD、范围与验收记录 |
 | specs/005-env-vars/log.md | 005 | 新建 | 本卡文件地图与消耗 |
 | specs/005-env-vars/spec.md | 005 | 新建 | 005 的 DoD、范围与验收记录 |
+| specs/006-module-shell/log.md | 006 | 新建 | 本卡文件地图与消耗 |
+| specs/006-module-shell/spec.md | 006 | 新建 | 006 的 DoD、范围与验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
 | specs/CURRENT | 004 | 修改 | 指向 004 |
 | specs/CURRENT | 005 | 修改 | 指向 005 |
+| specs/CURRENT | 006 | 修改 | 指向 006 |

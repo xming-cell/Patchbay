@@ -47,7 +47,14 @@ PROGRESS_MAX_LINES = 30
 
 # 只扫这些目录：既覆盖源码，又不会把 .venv / node_modules 扫进来
 SCAN_ROOTS: tuple[str, ...] = ("backend/src", "backend/tests", "frontend/src")
-SCAN_SUFFIXES = {".py", ".ts", ".vue"}
+SCAN_SUFFIXES = {".py", ".ts", ".vue", ".css"}
+
+# 样式里的 px / hex 只允许出现在 tokens.css；其余组件必须用 token。
+STYLE_SUFFIXES = {".vue", ".css"}
+STYLE_TOKENS = "frontend/src/styles/tokens.css"
+_STYLE_BLOCK = re.compile(r"<style\b[^>]*>(.*?)</style>", re.IGNORECASE | re.DOTALL)
+_PX_LITERAL = re.compile(r"(?<![\w.-])-?(?:\d+(?:\.\d+)?|\.\d+)px\b")
+_HEX_LITERAL = re.compile(r"#[0-9a-fA-F]{3,8}\b")
 
 # (路径 glob, 正则, 给人看的名字)
 BANNED: tuple[tuple[str, str, str], ...] = (
@@ -344,6 +351,31 @@ def check_scope(base: str | None) -> bool:
     return True
 
 
+def style_fragments(rel: str, text: str) -> list[tuple[int, str]]:
+    """Return (start_line, css_text) for a .css file or each Vue style block."""
+    if rel.endswith(".css"):
+        return [(1, text)]
+    found: list[tuple[int, str]] = []
+    for match in _STYLE_BLOCK.finditer(text):
+        start = text.count("\n", 0, match.start(1)) + 1
+        found.append((start, match.group(1)))
+    return found
+
+
+def style_hits(rel: str, text: str) -> list[str]:
+    """Flag non-zero px and hex colors outside tokens.css."""
+    hits: list[str] = []
+    for start, fragment in style_fragments(rel, text):
+        for offset, line in enumerate(fragment.splitlines()):
+            lineno = start + offset
+            for match in _PX_LITERAL.finditer(line):
+                if float(match.group(0)[:-2]) != 0:
+                    hits.append(f"{rel}:{lineno}  px literal  |  {match.group(0)}")
+            for match in _HEX_LITERAL.finditer(line):
+                hits.append(f"{rel}:{lineno}  hex literal  |  {match.group(0)}")
+    return hits
+
+
 def check_forbidden() -> bool:
     print("\n=== guard: forbidden ===", flush=True)
     rules = [(glob_to_regex(g), re.compile(p), label) for g, p, label in BANNED]
@@ -358,9 +390,12 @@ def check_forbidden() -> bool:
                 continue
             rel = path.relative_to(ROOT).as_posix()
             applicable = [item for item in rules if item[0].match(rel)]
-            if not applicable:
+            is_style = path.suffix in STYLE_SUFFIXES
+            if not applicable and not is_style:
                 continue
             text = path.read_text(encoding="utf-8-sig", errors="replace")
+            if is_style and rel != STYLE_TOKENS:
+                hits.extend(style_hits(rel, text))
             for lineno, line in enumerate(text.splitlines(), start=1):
                 for _, pattern, label in applicable:
                     if pattern.search(line):

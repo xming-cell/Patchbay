@@ -1,10 +1,12 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { createPinia } from 'pinia'
 import { flushPromises, mount } from '@vue/test-utils'
 
 import App from '../App.vue'
 import router from '../router'
+import { setLocalToken } from '../api/profiles'
 
-function jsonResponse(body: unknown): Response {
+function makeResponse(body: unknown): Response {
   return {
     ok: true,
     status: 200,
@@ -12,22 +14,36 @@ function jsonResponse(body: unknown): Response {
   } as unknown as Response
 }
 
-describe('App', () => {
+describe('App shell', () => {
   beforeEach(() => {
-    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(jsonResponse({ status: 'ok' })))
+    setLocalToken('test-token')
+    vi.stubGlobal('fetch', vi.fn(async () => makeResponse([])))
   })
 
   afterEach(() => {
+    setLocalToken(null)
     vi.unstubAllGlobals()
   })
 
-  it('renders backend status', async () => {
-    await router.push('/')
+  it('renders the AI workspace at /ai', async () => {
+    await router.push('/ai')
     await router.isReady()
 
-    const wrapper = mount(App, { global: { plugins: [router] } })
+    const wrapper = mount(App, { global: { plugins: [createPinia(), router] } })
     await flushPromises()
 
-    expect(wrapper.text()).toContain('Health: ok')
+    expect(wrapper.find('.shell').exists()).toBe(true)
+    expect(wrapper.find('.rail').exists()).toBe(true)
+    expect(wrapper.text()).toContain('Claude Code')
+    expect(wrapper.text()).toContain('还没有默认配置')
+    expect(wrapper.find('textarea').attributes('disabled')).toBeDefined()
+
+    wrapper.unmount()
+  })
+
+  it('redirects /config to /ai', async () => {
+    await router.push('/config')
+
+    expect(router.currentRoute.value.path).toBe('/ai')
   })
 })

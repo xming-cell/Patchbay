@@ -4,9 +4,9 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 005 全部完成（T1~T10，2026-12-03）：`/env` 独立页读 User / Machine 环境变量，PATH 拆条，密钥默认打码，复制 / 打码导出，`rundll32.exe sysdm.cpl,EditEnvironmentVariables` 原生入口 + 教程回退；`docs/guides/env-vars.md` 已落。
-- 验收：`uv run python scripts/check.py` 退出码 0（111 backend passed + 1 skipped，20 frontend passed）；完整输出见 `specs/005-env-vars/spec.md`。
-- 最后更新：2026-12-03
+- 006 全部完成（T1~T12，2026-12-04）：56 / 200 左导航、`/ai` 三栏骨架与禁用输入、`/env` 收编、560px 配置抽屉、`/styleguide`；`tokens.css` 唯一来源，guard 拦非 0 px / hex。
+- 验收：`uv run python scripts/check.py` 退出码 0（111 backend passed + 1 skipped，30 frontend passed）；完整输出见 `specs/006-module-shell/spec.md`。
+- 最后更新：2026-12-04
 
 ## 未决问题
 - 唯一真未决：哪家国产 provider 四项跑分最高（011 后排个序，只换示例值，不动架构）。
@@ -16,4 +16,4 @@
 - WSL/Windows 路径待拍板：产品定位仅 Windows（`plan.md` N-1），WSL 内自测时 CC Switch DB / `~/.claude` 落在 Linux home；是否加 `/mnt/c` 自动探测（方案 B）未拍板，当前用 `PATCHBAY_CC_SWITCH_DB` 覆盖（方案 A）。本机配置读取（`~/.claude/settings.json` → Profile）不在 005 范围，按 ADR-023 排 012。
 
 ## 下一步
-- 开 006 模块壳（把 `/env` 收编进左导航）；007 起按 `plan.md` §14 顺序推进。
+- 开 007 SDK chat 后端 A：`ClaudeSDKClient` 常驻、私有 `CLAUDE_CONFIG_DIR`、env 白名单、事件归一、session_id、PreToolUse 保护、假 SDK 测试。
