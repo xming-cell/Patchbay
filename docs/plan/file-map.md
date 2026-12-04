@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 6 张卡、149 行。
+> 覆盖 7 张卡、170 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -17,6 +17,7 @@
 | PROGRESS.md | 004 | 修改 | 004 状态与未决问题 |
 | PROGRESS.md | 005 | 修改 | 005 状态、未决与下一步 |
 | PROGRESS.md | 006 | 修改 | 006 状态、未决与下一步 |
+| PROGRESS.md | 007 | 修改 | 当前状态与未决问题 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
@@ -34,18 +35,29 @@
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
 | backend/src/app/main.py | 005 | 修改 | 注册 env 路由 |
+| backend/src/app/main.py | 007 | 修改 | lifespan 关闭所有 chat 会话 |
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
 | backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |
+| backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |
 | backend/src/app/schemas/env.py | 005 | 新建 | EnvScope / EnvVariable / PathEntry / 导出 / open-editor 的 Pydantic 模型 |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
 | backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
+| backend/src/app/services/chat.py | 007 | 新建 | ChatService：会话打开/发送/关闭、每会话 client 与锁 |
+| backend/src/app/services/chat_events.py | 007 | 新建 | SDK 消息到 ChatEvent 的归一 |
+| backend/src/app/services/chat_guard.py | 007 | 新建 | 保护路径、Bash 命令判定、PreToolUse hook、disallowed_tools |
+| backend/src/app/services/chat_process.py | 007 | 新建 | Windows Job Object 与 POSIX 进程组兜底 |
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |
 | backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |
 | backend/src/app/services/registry.py | 004 | 新建 | Profile CRUD、默认唯一、按 `source_id` 去重、删除级联清 secret |
 | backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |
+| backend/src/app/services/resolver.py | 007 | 修改 | 继承环境改为白名单 |
 | backend/tests/support.py | 005 | 新建 | 两个测试文件共用的 FakeEnvSource（可注入读失败 / 拉起失败） |
 | backend/tests/test_cc_switch_import.py | 004 | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |
+| backend/tests/test_chat_events.py | 007 | 新建 | 事件序列与字段归一 |
+| backend/tests/test_chat_guard.py | 007 | 新建 | 保护路径/Bash 判定/hook 拒绝 |
+| backend/tests/test_chat_process.py | 007 | 新建 | Job Object 真实 spawn（Windows）与进程组兜底 |
+| backend/tests/test_chat_service.py | 007 | 新建 | 会话生命周期、并发、关闭、成本透出 |
 | backend/tests/test_config_store.py | 004 | 新建 | 缺失/损坏/并发/原子写 |
 | backend/tests/test_doctor.py | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
 | backend/tests/test_env_api.py | 005 | 新建 | 真实路由的鉴权、响应形状、错误体、依赖注入假 source |
@@ -55,6 +67,7 @@
 | backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例、错误体形状、T11 只读来源 SHA256 回归 |
 | backend/tests/test_registry.py | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |
 | backend/tests/test_resolver.py | 004 | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |
+| backend/tests/test_resolver.py | 007 | 修改 | 白名单行为 |
 | backend/tests/test_secrets.py | 004 | 新建 | Credential Manager 存取删（Windows 外 skip 不用 `.skip` 装饰器） |
 | backend/uv.lock | 001 | 新建 | 依赖锁文件 |
 | backend/uv.lock | 004 | 修改 | 锁 SDK 版本与自带 binary |
@@ -63,14 +76,17 @@
 | docs/plan/decision-log.md | 002 | 修改 | ADR-019 CLI 契约 + ADR-020 v7 运行时边界 |
 | docs/plan/decision-log.md | 003 | 修改 | 如实测需要，补 ADR-020 备注 |
 | docs/plan/decision-log.md | 004 | 修改 | ADR-021/022/023 补 004 已交付状态 |
+| docs/plan/decision-log.md | 007 | 修改 | 记录 007 的 env/成本/Job 决策 |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 005 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 006 | 修改 | map.py 合并本卡文件表（自动生成） |
+| docs/plan/file-map.md | 007 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
+| docs/plan/frontend-plan.md | 007 | 修改 | T10 断点从 1200px 调到 900px，125% 缩放仍三列 |
 | docs/plan/plan.md | 001 | 新建 | 总计划、里程碑、覆盖矩阵、待拍板（替代 test-plan.md） |
 | docs/plan/plan.md | 002 | 修改 | v7 全功能/SDK 常驻/全局 AI 配置保护 |
 | docs/plan/plan.md | 003 | 修改 | 修正 F-01 锚点、记录 002/003 状态 |
@@ -87,6 +103,7 @@
 | frontend/src/App.vue | 001 | 新建 | 根组件 |
 | frontend/src/App.vue | 006 | 修改 | 套上 AppShell |
 | frontend/src/__tests__/AiView.spec.ts | 006 | 新建 | 空态、禁用输入、配置入口 |
+| frontend/src/__tests__/AiView.spec.ts | 007 | 修改 | T10：三列结构与顶栏归属断言 |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |
 | frontend/src/__tests__/App.spec.ts | 006 | 修改 | 重写 / → /ai 的壳测试 |
 | frontend/src/__tests__/ConfigDrawer.spec.ts | 006 | 新建 | 抽屉打开 / 关闭、2.2 内容 |
@@ -126,6 +143,7 @@
 | frontend/src/style.css | 001 | 新建 | 全局样式 |
 | frontend/src/styles/tokens.css | 006 | 新建 | tokens 唯一来源 + 旧变量兼容别名 |
 | frontend/src/views/AiView.vue | 006 | 新建 | AI 三栏骨架、空态与禁用输入 |
+| frontend/src/views/AiView.vue | 007 | 修改 | T10：顶栏移入对话列，工具列独立成列 |
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
 | frontend/src/views/ConfigView.vue | 006 | 修改 | 改成配置抽屉内容，按 frontend-plan 2.2 重排 |
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |
@@ -151,7 +169,10 @@
 | specs/005-env-vars/spec.md | 005 | 新建 | 005 的 DoD、范围与验收记录 |
 | specs/006-module-shell/log.md | 006 | 新建 | 本卡文件地图与消耗 |
 | specs/006-module-shell/spec.md | 006 | 新建 | 006 的 DoD、范围与验收记录 |
+| specs/007-sdk-chat-backend-a/log.md | 007 | 新建 | 本文件地图与消耗 |
+| specs/007-sdk-chat-backend-a/spec.md | 007 | 新建 | 本卡范围、DoD 与验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
 | specs/CURRENT | 004 | 修改 | 指向 004 |
 | specs/CURRENT | 005 | 修改 | 指向 005 |
 | specs/CURRENT | 006 | 修改 | 指向 006 |
+| specs/CURRENT | 007 | 修改 | 指向 007 |

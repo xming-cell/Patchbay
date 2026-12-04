@@ -121,10 +121,12 @@ def test_missing_base_url_adds_warning(tmp_path: Path) -> None:
 
 def test_extra_env_is_applied(tmp_path: Path) -> None:
     resolver, secrets, _ = _resolver(tmp_path)
-    profile = _profile(extra_env={"PATCHBAY_MODE": "test"})
+    profile = _profile(extra_env={"PATCHBAY_MODE": "test", "PATH": "/profile/bin"})
     secrets.set(profile.id, "sk-test")
     config = resolver.resolve(profile)
     assert config.env["PATCHBAY_MODE"] == "test"
+    environment = resolver.build_environment(profile, {"PATH": "/usr/bin"})
+    assert environment["PATH"] == "/profile/bin"
 
 
 def test_build_environment_strips_inherited_variables(tmp_path: Path) -> None:
@@ -138,12 +140,41 @@ def test_build_environment_strips_inherited_variables(tmp_path: Path) -> None:
         "ANTHROPIC_BASE_URL": "https://inherited.example.com",
         "CLAUDE_CONFIG_DIR": "/tmp/inherited",
         "CLAUDE_CODE_EFFORT_LEVEL": "max",
+        "AWS_SECRET_ACCESS_KEY": "inherited-secret",
         "UNRELATED": "keep",
     }
     environment = resolver.build_environment(profile, inherited)
     assert environment["PATH"] == "/usr/bin"
-    assert environment["UNRELATED"] == "keep"
+    assert environment["UNRELATED"] == ""
+    assert environment["AWS_SECRET_ACCESS_KEY"] == ""
+    assert environment["ANTHROPIC_AUTH_TOKEN"] == ""
     assert environment["ANTHROPIC_API_KEY"] == "sk-test"
     assert environment["ANTHROPIC_BASE_URL"] == "https://api.example.com"
     assert environment["CLAUDE_CONFIG_DIR"] != "/tmp/inherited"
     assert environment["CLAUDE_CODE_EFFORT_LEVEL"] == "high"
+
+
+def test_build_environment_keeps_os_and_network_whitelist(tmp_path: Path) -> None:
+    resolver, secrets, _ = _resolver(tmp_path)
+    profile = _profile()
+    secrets.set(profile.id, "sk-test")
+    inherited = {
+        "PATH": "/usr/bin",
+        "SystemRoot": "C:\\Windows",
+        "TEMP": "/tmp",
+        "HTTPS_PROXY": "http://proxy.example.com:8080",
+        "SSL_CERT_FILE": "/etc/ssl/certs/ca.pem",
+        "NODE_EXTRA_CA_CERTS": "/etc/ssl/certs/node.pem",
+        "LANG": "zh_CN.UTF-8",
+        "AWS_SECRET_ACCESS_KEY": "inherited-secret",
+        "UNRELATED": "keep",
+    }
+    environment = resolver.build_environment(profile, inherited)
+    assert environment["SystemRoot"] == "C:\\Windows"
+    assert environment["TEMP"] == "/tmp"
+    assert environment["HTTPS_PROXY"] == "http://proxy.example.com:8080"
+    assert environment["SSL_CERT_FILE"] == "/etc/ssl/certs/ca.pem"
+    assert environment["NODE_EXTRA_CA_CERTS"] == "/etc/ssl/certs/node.pem"
+    assert environment["LANG"] == "zh_CN.UTF-8"
+    assert environment["AWS_SECRET_ACCESS_KEY"] == ""
+    assert environment["UNRELATED"] == ""

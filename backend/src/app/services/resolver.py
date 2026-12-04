@@ -1,12 +1,15 @@
 """Environment resolution for launching Claude Code with one Profile.
 
 The parent process may already export ANTHROPIC_* or CLAUDE_* variables (an
-inherited AI setup). Resolution strips all of them first so a Profile is the
-only source of truth, then injects exactly one credential variable.
+inherited AI setup) plus unrelated secrets. Resolution therefore keeps only an
+explicit OS/runtime whitelist from the inherited environment, blanks everything
+else, and then injects the Profile's own variables so the Profile is the only
+source of truth for AI configuration.
 """
 
 from __future__ import annotations
 
+import os
 from collections.abc import Mapping
 
 from pydantic import BaseModel, Field
@@ -18,7 +21,45 @@ from app.schemas.profile import AuthKind, EffortLevel, Profile
 
 NO_CREDENTIALS = "no_credentials"
 
-RESERVED_PREFIXES = ("ANTHROPIC_", "CLAUDE_")
+INHERITED_ENV_WHITELIST = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "USERPROFILE",
+        "HOMEDRIVE",
+        "HOMEPATH",
+        "SYSTEMROOT",
+        "SYSTEMDRIVE",
+        "WINDIR",
+        "COMSPEC",
+        "PATHEXT",
+        "OS",
+        "TEMP",
+        "TMP",
+        "TMPDIR",
+        "APPDATA",
+        "LOCALAPPDATA",
+        "PROGRAMDATA",
+        "PROGRAMFILES",
+        "PROGRAMFILES(X86)",
+        "PUBLIC",
+        "ALLUSERSPROFILE",
+        "LANG",
+        "LC_ALL",
+        "LC_CTYPE",
+        "LANGUAGE",
+        "TZ",
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "NO_PROXY",
+        "ALL_PROXY",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+        "REQUESTS_CA_BUNDLE",
+        "CURL_CA_BUNDLE",
+        "NODE_EXTRA_CA_CERTS",
+    }
+)
 
 MODEL_ENV_KEYS = {
     "opus": "ANTHROPIC_DEFAULT_OPUS_MODEL",
@@ -42,13 +83,17 @@ class ResolvedConfig(BaseModel):
 
 
 def clean_inherited_environment(base: Mapping[str, str]) -> dict[str, str]:
-    """Drop every Anthropic/Claude variable inherited from the parent process."""
+    """Keep only the OS/runtime whitelist; blank every other inherited value.
+
+    The SDK merges `os.environ` itself and always passes its own entries, so an
+    inherited secret cannot be removed from the mapping. Writing an empty string
+    for non-whitelisted names is the only way to make the original value
+    invisible to the child process.
+    """
 
     cleaned: dict[str, str] = {}
     for key, value in base.items():
-        if key.upper().startswith(RESERVED_PREFIXES):
-            continue
-        cleaned[key] = value
+        cleaned[key] = value if key.upper() in INHERITED_ENV_WHITELIST else ""
     return cleaned
 
 
@@ -108,7 +153,7 @@ class ResolverService:
         self, profile: Profile, base: Mapping[str, str] | None = None
     ) -> dict[str, str]:
         resolved = self.resolve(profile)
-        environment = clean_inherited_environment(base if base is not None else {})
+        environment = clean_inherited_environment(base if base is not None else os.environ)
         environment.update(resolved.env)
         return environment
 

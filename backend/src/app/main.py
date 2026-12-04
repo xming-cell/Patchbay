@@ -25,6 +25,9 @@ from app.core.local_auth import (
     write_runtime,
 )
 from app.core.paths import resolve_app_paths
+from app.services.chat import ChatService
+from app.services.registry import RegistryService
+from app.services.resolver import ResolverService
 
 DEFAULT_PORT = 17420
 
@@ -46,9 +49,12 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     paths.ensure()
     info = new_runtime_info(port=_runtime_port())
     write_runtime(paths, info)
+    chat = ChatService(paths, RegistryService(paths), ResolverService(paths))
+    _app.state.chat_service = chat
     try:
         yield
     finally:
+        await chat.close_all()
         current = read_runtime(paths)
         if current is not None and current.pid == info.pid and current.token == info.token:
             clear_runtime(paths)

@@ -70,6 +70,16 @@ describe('AiView', () => {
     expect(wrapper.find('[aria-label="发送"]').attributes('disabled')).toBeDefined()
   })
 
+  it('keeps the topbar inside the chat column', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => makeResponse([])))
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('.ai > .topbar').exists()).toBe(false)
+    expect(wrapper.find('.chat > .topbar').exists()).toBe(true)
+    expect(wrapper.find('.ai-body > .tool-rail-desktop').exists()).toBe(true)
+  })
+
   it('opens the config drawer from the empty state', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => makeResponse([])))
     const wrapper = mountView()

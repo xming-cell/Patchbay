@@ -45,14 +45,13 @@ onMounted(() => {
 
 <template>
   <div class="ai">
-    <AppTopbar />
-
     <div class="ai-body">
       <div class="tool-rail-desktop">
         <ToolRail :selected-id="selectedToolId" @select="selectedToolId = $event" />
       </div>
 
       <main class="chat">
+        <AppTopbar />
         <div class="chat-toolbar">
           <label class="tool-select-label" for="tool-select">工具</label>
           <select id="tool-select" v-model="selectedToolId" class="tool-select">
@@ -119,6 +118,7 @@ onMounted(() => {
 
 .tool-rail-desktop {
   display: flex;
+  flex: 0 0 auto;
 }
 
 .chat {
@@ -237,7 +237,7 @@ onMounted(() => {
   white-space: nowrap;
 }
 
-@media (max-width: 75rem) {
+@media (max-width: 56.25rem) {
   .tool-rail-desktop {
     display: none;
   }

@@ -9,6 +9,7 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
 - 本地 API 加锁：只绑本机、每次启动换 token、单实例单端口（ADR-021）。
 - SDK 进正式依赖，用 SDK 自带的 `claude.exe`，不要求全局 Node / Claude（ADR-022，修订 ADR-008）。
 - Provider 不绑定厂商；首跑只读识别本机已有配置；示例默认 DeepSeek（ADR-023，补充 ADR-009）。
+- 会话子进程只继承环境白名单；成本只透出不设本地阈值（ADR-025）。
 
 ## ADR-001 为什么用 uv + pnpm
 - 背景：后端与前端各有一套工具链，需要可复现的锁文件与 CI 缓存。
@@ -417,4 +418,23 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   `config_root` / `cwd` 绑定了 `resume` 能力。
 - 代价：跟随上游有延迟（安全补丁要自己盯）；每次升级约半天（黄金探测 + 打包体积/冷启动对比）。
 - 落地：004（锁版本）、011（打包与版本展示）、`rules/sdk-upgrade.md`（流程）。
+
+## ADR-025 会话子进程：环境白名单继承，成本只透出不设阈值
+
+- 背景：007 要把 Claude Code 常驻为会话。SDK 的 `SubprocessCLITransport` 在 connect 时把 `os.environ`
+  合并进子进程（只去掉 `CLAUDECODE`），再叠加 `options.env`；因此 `options.env` 不能删除宿主变量，
+  只能覆盖。宿主可能带 `ANTHROPIC_*` / `CLAUDE_*` 与 `AWS_SECRET_ACCESS_KEY` 等无关密钥。
+  另一方面 `result` 自带 `total_cost_usd` / `usage` / `num_turns`，但那是 SDK 的估算值。
+- 决定：
+  1. 继承环境改为显式白名单：只保留 `PATH` / `HOME`、Windows 系统变量、`TEMP`、代理、CA 证书、
+     语言/时区等运行必需项；其余一律覆盖为空串，`Profile` 的变量最后覆盖。Doctor 与聊天共用
+     `ResolverService`，同一规则。
+  2. 不安装成本硬阈值，不传 `max_budget_usd`；`result` 透出本轮与会话累计成本 / usage / num_turns，
+     UI 自行展示，是否熔断留给 010。
+- 理由：白名单是 SDK 无法真正 unset 前提下的最小可见面；若清空全部继承环境，Windows 上 CLI 可能
+  找不到 `SystemRoot` / `COMSPEC` / 证书，Doctor 也会失真。成本方面，SDK 估算随模型定价与缓存折扣
+  漂移，本地阈值会在用户不知情时中断对话；成本是观测信号，不是计费权威。
+- 代价：白名单要随平台补（新增系统变量需改一处）；空串覆盖仍会让子进程看到变量名（值不可见）。
+  没有本地预算保护，跑飞只能靠用户看成本或 provider 端限额。
+- 落地：007 `resolver.py` / `chat.py`；是 ADR-020「全局配置只保护不继承」的延伸。
 
