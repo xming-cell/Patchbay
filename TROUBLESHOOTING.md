@@ -31,3 +31,14 @@
 ### 前端显示 Health: error
 - **原因**：后端没起、端口不是 8000，或 `vite.config.ts` 的代理路径与 `/api` 不一致。
 - **解决**：先确认 `http://127.0.0.1:8000/api/health` 可访问，再检查代理配置。
+
+### Windows 上 `uv sync` 卡在 170MB 的 claude-agent-sdk wheel
+- **现象**：Windows 原生 `uv sync --frozen` 在 `claude_agent_sdk-0.2.189-py3-none-win_amd64.whl`（169.9MiB）停住；files.pythonhosted.org 实测 18–19 KB/s，预计 2.5 小时。
+- **原因**：lock 记录的是 files.pythonhosted.org 的绝对 URL；`--default-index` 只影响解析，不改写 lock 里的下载地址，换镜像也没用。
+- **解决**：从镜像（Aliyun `https://mirrors.aliyun.com/pypi/simple`，实测约 2 MB/s）手工下载三个 Windows wheel，用本地 venv 安装，绕过慢源：
+  - `claude_agent_sdk-0.2.189-py3-none-win_amd64.whl`
+  - `cryptography-51.0.0-cp311-abi3-win_amd64.whl`
+  - `pywin32-312-cp312-cp312-win_amd64.whl`
+  命令：`uv pip install --python backend\.venv\Scripts\python.exe --no-index --no-deps <wheel...>`；随后 `uv sync --frozen ... --no-install-package claude-agent-sdk --no-install-package cryptography --no-install-package pywin32`。
+- **注意**：之后 `uv run` 仍会按 lock 重装这三个包；跑验收时设 `UV_NO_SYNC=1`（必要时再设 `UV_OFFLINE=1`）。wheel 缓存放仓库外的 `%TEMP%\patchbay-wheels-009`，不要提交进 git。
+- **验证**：`uv pip check` 报 "All installed packages are compatible"；Windows 上 `scripts/check.py` 为 205 passed, 2 skipped（chmod/ACL 平台限制）。

@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 9 张卡、226 行。
+> 覆盖 9 张卡、227 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -23,6 +23,7 @@
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
+| TROUBLESHOOTING.md | 009 | 修改 | 记录 Windows 慢源、本地 wheel 与 UV_NO_SYNC 的排障步骤 |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |
 | backend/src/app/api/chat.py | 008 | 新建 | 会话 open / send(SSE) / interrupt / close / 查询路由 |

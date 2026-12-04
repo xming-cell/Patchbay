@@ -7,6 +7,8 @@
 - 009 收卡（2026-12-04）：`/ai` 支持工作区点选、懒开会话、SSE 流式消息、工具卡片、Markdown（marked + DOMPurify）、停止与「空失败」重试；首条消息后锁定 Profile / 模型 / 强度 / 工作区；消息不落盘，最近 5 个工作区存 `localStorage`。
 - 后端：`GET /api/workspaces`（Bearer、默认主目录、父级、快捷入口）；`POST /api/chat/sessions` 接受可选 `model` / `effort`，按 Profile `model_map` 校验并在 resume 后保持；`ChatSessionInfo` 回传生效值。
 - 验收：`uv run python scripts/check.py` 退出码 0（206 backend passed + 1 skipped，44 frontend passed）；完整输出见 `specs/009-chat-ui/spec.md`。
+- Windows 实机：仓库已迁到 `D:\MyFiles\projects\project4`（task009），用本机 CC Switch 当前 provider 跑通文本与 Read 工具轮；Windows 原生 check 为 205 passed / 2 skipped（chmod/ACL 平台限制）。
+- 为记录 Windows 依赖慢源，009 scope 追加 `TROUBLESHOOTING.md`（只加一条排障记录，不改代码）。
 - 唯一跳过：`test_chat_process.py` 的 Windows Job Object 分支（Linux 上 skip）。
 - 最后更新：2026-12-04
 

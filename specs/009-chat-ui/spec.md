@@ -72,6 +72,7 @@ PROGRESS.md
 specs/009-chat-ui/spec.md
 specs/009-chat-ui/log.md
 specs/CURRENT
+TROUBLESHOOTING.md
 ```
 
 ## 边界用例（实现时必须想到）
@@ -108,17 +109,17 @@ specs/CURRENT
 === guard spec ===
 
 === guard: spec ===
-[ok] specs/009-chat-ui: spec.md + log.md, 43 file row(s)
-[ok] PROGRESS.md 22/30 lines
-[ok] TROUBLESHOOTING.md 7 section(s) well formed
+[ok] specs/009-chat-ui: spec.md + log.md, 44 file row(s)
+[ok] PROGRESS.md 24/30 lines
+[ok] TROUBLESHOOTING.md 8 section(s) well formed
 
 [guard] PASS
 
 === guard scope ===
 
 === guard: scope ===
-task card: specs/009-chat-ui (43 path rules)
-[ok] 44 changed file(s), all within scope
+task card: specs/009-chat-ui (44 path rules)
+[ok] 5 changed file(s), all within scope
 
 [guard] PASS
 
@@ -130,7 +131,7 @@ task card: specs/009-chat-ui (43 path rules)
 [guard] PASS
 
 === file map ===
-[ok] docs/plan/file-map.md: 226 row(s) from 9 card(s)
+[ok] docs/plan/file-map.md: 227 row(s) from 9 card(s)
 
 === backend lint ===
 All checks passed!
@@ -145,39 +146,41 @@ Success: no issues found in 29 source files
 ........................................................................ [ 34%]
 ........................................................................ [ 69%]
 s..............................................................          [100%]
-206 passed, 1 skipped in 2.90s
+206 passed, 1 skipped in 2.80s
 
 === frontend types ===
 
 === frontend lint ===
 Found 0 warnings and 0 errors.
-Finished in 42ms on 57 files with 144 rules using 16 threads.
+Finished in 51ms on 57 files with 144 rules using 16 threads.
 
 === frontend tests ===
 
  RUN  v4.1.12 /home/dev/projects/project4/frontend
 
- ✓ src/__tests__/ToolLogo.spec.ts (1 test) 61ms
- ✓ src/__tests__/ChatStream.spec.ts (2 tests) 32ms
- ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 142ms
- ✓ src/__tests__/ChatStore.spec.ts (5 tests) 105ms
- ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 124ms
- ✓ src/__tests__/NavRail.spec.ts (2 tests) 156ms
- ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 135ms
- ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 282ms
- ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 213ms
- ✓ src/__tests__/ConfigView.spec.ts (6 tests) 407ms
- ✓ src/__tests__/EnvView.spec.ts (13 tests) 414ms
- ✓ src/__tests__/App.spec.ts (2 tests) 69ms
- ✓ src/__tests__/AiView.spec.ts (5 tests) 161ms
+ ✓ src/__tests__/ChatStream.spec.ts (2 tests) 24ms
+ ✓ src/__tests__/ToolLogo.spec.ts (1 test) 53ms
+ ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 115ms
+ ✓ src/__tests__/ChatStore.spec.ts (5 tests) 107ms
+ ✓ src/__tests__/NavRail.spec.ts (2 tests) 128ms
+ ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 132ms
+ ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 137ms
+ ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 170ms
+ ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 292ms
+ ✓ src/__tests__/ConfigView.spec.ts (6 tests) 372ms
+ ✓ src/__tests__/EnvView.spec.ts (13 tests) 396ms
+ ✓ src/__tests__/App.spec.ts (2 tests) 77ms
+ ✓ src/__tests__/AiView.spec.ts (5 tests) 182ms
 
  Test Files  13 passed (13)
       Tests  44 passed (44)
-   Start at  21:42:16
-   Duration  4.15s (transform 7.93s, setup 0ms, import 13.85s, tests 2.30s, environment 26.42s)
+   Start at  23:01:37
+   Duration  3.90s (transform 7.85s, setup 0ms, import 13.04s, tests 2.19s, environment 24.56s)
 
 
 All checks passed.
+
+--- stderr ---
 $ vue-tsc --build
 $ run-s "lint:*"
 $ oxlint . --fix

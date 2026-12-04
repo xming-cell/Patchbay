@@ -49,6 +49,7 @@
 | specs/009-chat-ui/spec.md | 新建 | 本卡需求、边界与验收 |
 | specs/009-chat-ui/log.md | 新建 | 本表 |
 | specs/CURRENT | 修改 | 008 → 009 |
+| TROUBLESHOOTING.md | 修改 | 记录 Windows 慢源、本地 wheel 与 UV_NO_SYNC 的排障步骤 |
 
 ## 本卡消耗
 
