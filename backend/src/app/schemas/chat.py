@@ -1,8 +1,9 @@
 """Typed events emitted by a chat session.
 
-The service layer never leaks raw SDK objects to callers; 008 can serialize these
-models straight onto SSE/WebSocket. Every event carries a monotonically increasing
-`seq` assigned by `ChatService`, and `type` is the discriminator.
+The service layer never leaks raw SDK objects to callers; the API serializes these
+models onto SSE frames. Every event carries a monotonically increasing `seq`
+assigned by `ChatService`, and `type` is the discriminator. Every turn ends with
+exactly one `turn_end` event, which is always the last frame of that turn.
 """
 
 from __future__ import annotations
@@ -10,7 +11,9 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
+
+TurnEndReason = Literal["completed", "interrupted", "failed"]
 
 
 class _ChatEvent(BaseModel):
@@ -70,16 +73,35 @@ class SessionClosed(_ChatEvent):
     reason: str
 
 
+class TurnEnd(_ChatEvent):
+    """The last event of a turn; the reason is derived from the result."""
+
+    type: Literal["turn_end"] = "turn_end"
+    reason: TurnEndReason
+
+
 ChatEvent = Annotated[
-    SessionStarted | AssistantDelta | ToolUse | ToolResult | TurnResult | ChatError | SessionClosed,
+    SessionStarted
+    | AssistantDelta
+    | ToolUse
+    | ToolResult
+    | TurnResult
+    | ChatError
+    | SessionClosed
+    | TurnEnd,
     Field(discriminator="type"),
 ]
 
 
 class SessionState(StrEnum):
-    """Lifecycle of one chat session owned by ChatService."""
+    """Lifecycle of one chat session owned by ChatService.
+
+    `idle` sessions keep their record and `cli_session_id` but have no live client;
+    the next `send` resumes the CLI session and returns the state to `open`.
+    """
 
     OPEN = "open"
+    IDLE = "idle"
     CLOSED = "closed"
 
 
@@ -94,3 +116,50 @@ class ChatSessionInfo(BaseModel):
     state: SessionState
     cli_session_id: str | None = None
     total_cost_usd: float = 0.0
+
+
+class OpenChatSessionRequest(BaseModel):
+    """Body of `POST /api/chat/sessions`; `cli_session_id` resumes an old CLI session."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    profile_id: str = Field(min_length=1)
+    cwd: str = Field(min_length=1)
+    cli_session_id: str | None = Field(default=None, min_length=1)
+
+    @field_validator("profile_id", "cwd")
+    @classmethod
+    def _require_content(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("不能为空")
+        return value
+
+    @field_validator("cli_session_id")
+    @classmethod
+    def _require_resume_content(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
+            raise ValueError("不能为空")
+        return value
+
+
+class ChatTurnRequest(BaseModel):
+    """Body of `POST /api/chat/sessions/{id}/turns`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    text: str = Field(min_length=1, max_length=100_000)
+
+    @field_validator("text")
+    @classmethod
+    def _require_text(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("不能为空")
+        return value
+
+
+class InterruptResponse(BaseModel):
+    """Answer of `POST /api/chat/sessions/{id}/interrupt`."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    interrupted: bool

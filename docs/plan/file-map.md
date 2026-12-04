@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 7 张卡、170 行。
+> 覆盖 8 张卡、183 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -18,11 +18,13 @@
 | PROGRESS.md | 005 | 修改 | 005 状态、未决与下一步 |
 | PROGRESS.md | 006 | 修改 | 006 状态、未决与下一步 |
 | PROGRESS.md | 007 | 修改 | 当前状态与未决问题 |
+| PROGRESS.md | 008 | 修改 | 008 当前状态、未决问题、下一步 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |
+| backend/src/app/api/chat.py | 008 | 新建 | 会话 open / send(SSE) / interrupt / close / 查询路由 |
 | backend/src/app/api/doctor.py | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |
 | backend/src/app/api/env.py | 005 | 新建 | `GET /api/env`、`GET /api/env/variable`、`GET /api/env/export`、`POST /api/env/open-editor` |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
@@ -36,14 +38,17 @@
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
 | backend/src/app/main.py | 005 | 修改 | 注册 env 路由 |
 | backend/src/app/main.py | 007 | 修改 | lifespan 关闭所有 chat 会话 |
+| backend/src/app/main.py | 008 | 修改 | 挂 chat 路由，lifespan 启动/停止回收任务 |
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
 | backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |
 | backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |
+| backend/src/app/schemas/chat.py | 008 | 修改 | 新增 `turn_end`、`idle` 状态与请求/响应模型 |
 | backend/src/app/schemas/env.py | 005 | 新建 | EnvScope / EnvVariable / PathEntry / 导出 / open-editor 的 Pydantic 模型 |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
 | backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
 | backend/src/app/services/chat.py | 007 | 新建 | ChatService：会话打开/发送/关闭、每会话 client 与锁 |
+| backend/src/app/services/chat.py | 008 | 修改 | interrupt、resume、空闲回收、容量与断开清理 |
 | backend/src/app/services/chat_events.py | 007 | 新建 | SDK 消息到 ChatEvent 的归一 |
 | backend/src/app/services/chat_guard.py | 007 | 新建 | 保护路径、Bash 命令判定、PreToolUse hook、disallowed_tools |
 | backend/src/app/services/chat_process.py | 007 | 新建 | Windows Job Object 与 POSIX 进程组兜底 |
@@ -53,11 +58,14 @@
 | backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |
 | backend/src/app/services/resolver.py | 007 | 修改 | 继承环境改为白名单 |
 | backend/tests/support.py | 005 | 新建 | 两个测试文件共用的 FakeEnvSource（可注入读失败 / 拉起失败） |
+| backend/tests/support.py | 008 | 修改 | 抽出可复用的 fake registry / client / 消息构造器 |
 | backend/tests/test_cc_switch_import.py | 004 | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |
+| backend/tests/test_chat_api.py | 008 | 新建 | SSE 帧、HTTP 状态、鉴权与校验 |
 | backend/tests/test_chat_events.py | 007 | 新建 | 事件序列与字段归一 |
 | backend/tests/test_chat_guard.py | 007 | 新建 | 保护路径/Bash 判定/hook 拒绝 |
 | backend/tests/test_chat_process.py | 007 | 新建 | Job Object 真实 spawn（Windows）与进程组兜底 |
 | backend/tests/test_chat_service.py | 007 | 新建 | 会话生命周期、并发、关闭、成本透出 |
+| backend/tests/test_chat_service.py | 008 | 修改 | interrupt、resume、回收、容量、断开与错误归一 |
 | backend/tests/test_config_store.py | 004 | 新建 | 缺失/损坏/并发/原子写 |
 | backend/tests/test_doctor.py | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |
 | backend/tests/test_env_api.py | 005 | 新建 | 真实路由的鉴权、响应形状、错误体、依赖注入假 source |
@@ -77,12 +85,14 @@
 | docs/plan/decision-log.md | 003 | 修改 | 如实测需要，补 ADR-020 备注 |
 | docs/plan/decision-log.md | 004 | 修改 | ADR-021/022/023 补 004 已交付状态 |
 | docs/plan/decision-log.md | 007 | 修改 | 记录 007 的 env/成本/Job 决策 |
+| docs/plan/decision-log.md | 008 | 修改 | ADR-026：008 的六项拍板与理由 |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 005 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 006 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/file-map.md | 007 | 修改 | map.py 合并本卡文件表（自动生成） |
+| docs/plan/file-map.md | 008 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
@@ -171,8 +181,11 @@
 | specs/006-module-shell/spec.md | 006 | 新建 | 006 的 DoD、范围与验收记录 |
 | specs/007-sdk-chat-backend-a/log.md | 007 | 新建 | 本文件地图与消耗 |
 | specs/007-sdk-chat-backend-a/spec.md | 007 | 新建 | 本卡范围、DoD 与验收记录 |
+| specs/008-sdk-chat-backend-b/log.md | 008 | 新建 | 本文件地图与消耗 |
+| specs/008-sdk-chat-backend-b/spec.md | 008 | 新建 | 本卡范围、DoD 与验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
 | specs/CURRENT | 004 | 修改 | 指向 004 |
 | specs/CURRENT | 005 | 修改 | 指向 005 |
 | specs/CURRENT | 006 | 修改 | 指向 006 |
 | specs/CURRENT | 007 | 修改 | 指向 007 |
+| specs/CURRENT | 008 | 修改 | 指向 008 |

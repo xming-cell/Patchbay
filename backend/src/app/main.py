@@ -12,6 +12,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.api import chat as chat_api
 from app.api import doctor as doctor_api
 from app.api import env as env_api
 from app.api import profiles as profiles_api
@@ -51,6 +52,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     write_runtime(paths, info)
     chat = ChatService(paths, RegistryService(paths), ResolverService(paths))
     _app.state.chat_service = chat
+    chat.start_reaper()
     try:
         yield
     finally:
@@ -71,6 +73,7 @@ def create_app() -> FastAPI:
     install_error_handlers(app)
     app.include_router(health_router)
     app.include_router(profiles_api.router)
+    app.include_router(chat_api.router)
     app.include_router(doctor_api.router)
     app.include_router(env_api.router)
     return app

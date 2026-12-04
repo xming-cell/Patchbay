@@ -438,3 +438,39 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   没有本地预算保护，跑飞只能靠用户看成本或 provider 端限额。
 - 落地：007 `resolver.py` / `chat.py`；是 ADR-020「全局配置只保护不继承」的延伸。
 
+## ADR-026 会话服务：SSE 单轮流、协作式中断、resume、容量 3、无 turn 超时、turn_end 收尾
+
+- 背景：007 只到「常驻 client + 事件归一 + 每会话锁」，没有传输层、停止语义与资源边界。
+  008 需要让本地前端在不引入双向通道的前提下看得到流式输出，并能中断、关闭、空闲回收后接回。
+- 决定：
+  1. **传输用 HTTP SSE，不用 WebSocket**：每轮一个 `POST /api/chat/sessions/{id}/turns`，
+     响应 `text/event-stream`，帧 `data: <json>\n\n`，并带 `cache-control: no-cache` /
+     `x-accel-buffering: no`。事件是严格单向的（服务端 → 客户端），WebSocket 的双向能力用不上，
+     却要额外维护连接生命周期与鉴权；SSE 复用现有 Bearer 中间件和普通 HTTP 错误码。
+     浏览器侧用 `fetch` + `ReadableStream`（不是 `EventSource`，后者不能带 body/自定义头）。
+  2. **停止是协作式的、只作用于当前轮**：`interrupt` 发 SDK control request，
+     本轮以 `result(subtype=error_during_execution)` + `turn_end(interrupted)` 收尾；
+     会话保持 `open`，下一条 send 继续同一 CLI 会话。轮内 `close` 或消费端断开走同一收尾路径
+     （没有 result 时由服务端合成一条），保证「一轮一个终态」而不是各写一套。
+  3. **resume 有两条入口、失败不登记**：开卡时可显式传 `cli_session_id`（立即写入
+     `options.resume` 与 `session_info`），空闲回收后的 send 用已捕获的 `cli_session_id` 自动重连。
+     两条路失败都返回 409 `chat_resume_failed`，新会话不登记、旧会话保持可重试状态，
+     错误信息保留 SDK 原始原因（如 `No conversation found with session ID`）以便用户判断是会话过期还是路径变了。
+  4. **容量默认 3 个 open**：每个 open 会话是一个常驻 CLI 子进程（含 MCP 子进程树），本机资源不能无限开；
+     用 `_pending_opens` 计数把「正在 connect」也算进容量，避免并发 open 超卖；`idle` 不占槽。
+     第 4 个返回 429 `chat_capacity`，由用户先关一个。
+  5. **不设 turn 级超时（5D）**：CLI 内部对坏 key / 限流有自己的退避重试，长任务也可能合法地跑很久；
+     服务端超时会误杀正常轮次，而且无法区分「慢」与「卡死」。退出通道是用户 `interrupt` 或 `close`，
+     进程级兜底仍是 007 的 Job Object / 递归终止。成本失控留给 010 的预算讨论，不在这里加熔断。
+  6. **`turn_end` 是每轮唯一的终态事件**：永远最后一条、且只带 `reason`（completed / interrupted / failed）。
+     错误细节由前面的 `error` 事件承载，不再往 `turn_end` 里塞 `session_id` / `error_code`；
+     客户端只需等一个终态就能收尾，避免「事件与状态双源」。
+- 理由：单向流 + 普通 HTTP 状态码把复杂度留在服务端一处；协作式中断与合成 result 让「客户端看到什么」
+  和「会话表怎么变」一致；容量与回收决定的是进程数，必须先有硬上限再加功能。
+- 代价：SSE 不支持断线重放（`Last-Event-ID` 未做），刷新页面只能重新 `GET` 快照 + 重发；
+  无超时意味着用户必须自己按停止；3 个并发会话对多窗口重度用户偏紧，需要时可调常量但不能跳过 pending 计数。
+- 已否决：WebSocket（双向能力用不上、鉴权与代理更复杂）；轮级超时（误杀长任务、与 CLI 内部重试打架）；
+  `turn_end` 里带 `session_id`/`error_code`（与 `error` 事件重复、客户端要合并两处真相）；
+  把轮内错误冒泡成 HTTP 5xx（流已开始，状态码改不了，只能事件化）。
+- 落地：008 `backend/src/app/api/chat.py`、`services/chat.py`、`schemas/chat.py`；前端消费在 009。
+
