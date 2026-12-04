@@ -13,6 +13,8 @@ from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator
 
+from app.schemas.profile import EffortLevel
+
 TurnEndReason = Literal["completed", "interrupted", "failed"]
 
 
@@ -116,6 +118,8 @@ class ChatSessionInfo(BaseModel):
     state: SessionState
     cli_session_id: str | None = None
     total_cost_usd: float = 0.0
+    model: str | None = None
+    effort: EffortLevel | None = None
 
 
 class OpenChatSessionRequest(BaseModel):
@@ -126,6 +130,8 @@ class OpenChatSessionRequest(BaseModel):
     profile_id: str = Field(min_length=1)
     cwd: str = Field(min_length=1)
     cli_session_id: str | None = Field(default=None, min_length=1)
+    model: str | None = Field(default=None, min_length=1)
+    effort: EffortLevel | None = None
 
     @field_validator("profile_id", "cwd")
     @classmethod
@@ -134,9 +140,9 @@ class OpenChatSessionRequest(BaseModel):
             raise ValueError("不能为空")
         return value
 
-    @field_validator("cli_session_id")
+    @field_validator("cli_session_id", "model")
     @classmethod
-    def _require_resume_content(cls, value: str | None) -> str | None:
+    def _require_optional_content(cls, value: str | None) -> str | None:
         if value is not None and not value.strip():
             raise ValueError("不能为空")
         return value

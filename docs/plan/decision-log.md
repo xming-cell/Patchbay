@@ -474,3 +474,59 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   把轮内错误冒泡成 HTTP 5xx（流已开始，状态码改不了，只能事件化）。
 - 落地：008 `backend/src/app/api/chat.py`、`services/chat.py`、`schemas/chat.py`；前端消费在 009。
 
+## ADR-027 009 Chat UI：工作区点选、逐会话覆盖、Markdown、仅空失败重试、009 不落盘
+
+- 背景：008 已有 SSE 与中断，但前端仍是 006 骨架；009 要让 `/ai` 真正能选目录、发消息、看工具调用。
+  需要先定「目录怎么来」「模型怎么选」「消息怎么渲染」「失败怎么重试」「历史什么时候做」。
+- 决定：
+  1. **工作区用应用内弹窗 + 本地目录 API，不用原生目录选择框、不手输路径**。新增受 Bearer 保护的
+     `GET /api/workspaces?path=`，默认主目录、只列子目录、带父级与快捷入口。理由：手输路径容易错，
+     原生 Windows 对话框不可跨平台、也难在 WSL 自测；API 能复用现有 token 与错误码，前端只做列表。
+     代价：多一个后端端点与路径归一化测试；目录读取仍受当前进程权限约束。
+  2. **model / effort 按会话覆盖，打开时定值并随 resume 保留**。`OpenChatSessionRequest` 增加可选
+     `model`/`effort`，生效值 = 请求值或 Profile 默认值；model 必须在该 Profile `model_map` 的非空值里，
+     否则 400 `chat_model_invalid` 且不 spawn。理由：用户要在首条消息前试不同模型/强度，但不该为此
+     改全局 Profile；打开时定值也让「首条消息后锁定」有明确的服务端依据。代价：请求面变大，
+     每个会话的覆盖值要跟着 resume 走。
+  3. **助手 Markdown 用 marked + DOMPurify，用户消息纯文本**。理由：流式期间需要反复整体重渲染，
+     成熟解析器 + 白名单清洗比手写正则可靠；用户输入不解析 Markdown，直接插值转义。代价：新增两个
+     前端依赖；清洗策略要随 marked 输出变化维护（链接统一补 `target=_blank` / `rel=noopener noreferrer`）。
+     已否决：`v-html` 直出（XSS）、自写 Markdown 子集（代码块/表格很快不够用）。
+  4. **只有「空失败」可重试，interrupted 永不重试**。失败且本轮没有助手文本、没有工具卡片时才显示重试；
+     重试复用同一会话与上一条用户原文，不新增用户气泡。理由：已有半截输出或工具卡片时重发可能重复执行
+     有副作用的工具，且会把两轮内容混在一起；interrupted 是用户主动停止，不应诱导重发。代价：已有半截
+     文本的失败只能新建对话；会话 404 时重试要引导新建而不是静默重开。
+  5. **009 不持久化消息，只把最近 5 个工作区放 localStorage**。理由：消息历史需要 schema、保留策略、
+     清理入口与跨重启 resume，属于 010；009 先做「打开就能聊」，避免半套存储以后再迁移。代价：刷新即丢
+     transcript；最近工作区只是便利列表，不存消息内容。
+- 理由：五项都围绕「首条消息前可配置、首条消息后稳定」；把目录、模型、渲染、重试、存储分别定死，
+  前端状态机才能只依赖会话快照与 SSE 事件，不依赖页面刷新后的隐含状态。
+- 已否决：手输 cwd（易错、无法浏览）；每个模型改一次 Profile（污染配置、切换成本高）；直出 HTML；
+  失败一律可重试；009 顺手做 history.db（范围过大，和 010 冲突）。
+- 落地：009 `backend/src/app/api/workspaces.py`、`services/workspace_browser.py`、
+  `schemas/workspace.py`、`api/chat.py`、`services/chat.py`、`services/resolver.py`；
+  前端 `api/chat.ts`、`api/workspaces.ts`、`stores/chat.ts`、`stores/chatEvents.ts`、
+  `components/chat/*`、`views/AiView.vue`。
+
+## ADR-028 chat session id 是唯一路由键；turn_end 之后断流不算放弃（修订 ADR-026）
+
+- 背景：009 实机发现同一会话只能发一轮。SSE 的 `session_started.session_id` 来自 Claude CLI init，是 resume id
+  （如 `d9c73279-...`）；前端 reducer 把它写进 transcript 后，第二轮请求 `/api/chat/sessions/{cli_id}/turns`，
+  命中 404。同时客户端收到 `turn_end` 后立即停止读取，会被后端 `CancelledError` / `GeneratorExit` 判为
+  消费端断开并 close 会话，出现「表里还是 open、下一轮却 404」的假象。
+- 决定：
+  1. Patchbay 的 `chat-...` session id 是 API 路由与前端状态的唯一权威；`SessionStarted` 只同步 model / cwd /
+     工具与权限信息，不得覆盖 session id。前端在 open 响应处设置 chat id，测试用 `cli-*` 专门验证不被覆盖。
+  2. `turn_end` 是每轮最后一条帧；已经 yield 过终态后，客户端关闭生成器 / 断流不再算 abandoned，会话保持 open。
+     服务层用 `end_sent` 判断，API 层用 `ended` 判断，两层都不能无条件 close。
+  3. 前端仍应在 `turn_end` 后把响应体读到 EOF（或显式 `reader.cancel()`），避免连接悬挂；但正确性不能依赖
+     客户端配合。
+- 理由：SSE 契约允许客户端在终态后立刻收尾；把传输层断开等同于「用户放弃本轮」会误杀正常多轮。CLI id 与
+  chat id 语义不同，混用会让路由层出现「表里有会话但 API 找不到」的假 404。
+- 代价：服务端多一个 `end_sent` 状态；客户端提前退出不再触发自动回收，异常退出的会话靠 008 的 idle 600s 回收兜底。
+- 已否决：前端收到 `turn_end` 后 break（实测会关会话）；把 CLI id 当 chat id（路由不稳定）；在 API 层统一 close
+  而不看终态（会误关）。
+- 落地：009 `backend/src/app/services/chat.py`、`backend/src/app/api/chat.py`、`frontend/src/stores/chatEvents.ts`、
+  `frontend/src/stores/chat.ts`、`frontend/src/api/chat.ts`；回归测试见 `backend/tests/test_chat_service.py`、
+  `backend/tests/test_chat_api.py`、`frontend/src/__tests__/ChatStore.spec.ts`、`frontend/src/__tests__/ChatStream.spec.ts`。
+

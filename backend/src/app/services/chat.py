@@ -38,7 +38,7 @@ from app.schemas.chat import (
     TurnEnd,
     TurnResult,
 )
-from app.schemas.profile import Profile
+from app.schemas.profile import EffortLevel, Profile
 from app.services.chat_events import Normalized, normalize
 from app.services.chat_guard import GuardPolicy, build_hook_matcher
 from app.services.chat_process import (
@@ -101,6 +101,8 @@ class ChatSession:
     state: SessionState = SessionState.OPEN
     cli_session_id: str | None = None
     total_cost_usd: float = 0.0
+    model: str | None = None
+    effort: EffortLevel | None = None
     seq: int = 0
     lock: asyncio.Lock = field(default_factory=asyncio.Lock)
     closed_event: SessionClosed | None = None
@@ -116,6 +118,8 @@ class ChatSession:
             state=self.state,
             cli_session_id=self.cli_session_id,
             total_cost_usd=self.total_cost_usd,
+            model=self.model,
+            effort=self.effort,
         )
 
 
@@ -138,6 +142,7 @@ class ChatTurn:
         session = self._session
         abandoned = False
         finished = False
+        end_sent = False
         saw_result = False
         result_error = False
         try:
@@ -159,11 +164,13 @@ class ChatTurn:
                     finished = True
                     break
             if finished:
+                end_sent = True
                 yield self._stamp(
                     session, TurnEnd(reason=self._reason(session, saw_result, result_error))
                 )
             elif self._interrupted(session):
                 yield self._stamp(session, self._synthetic_result(session))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="interrupted"))
             else:
                 yield self._stamp(
@@ -173,13 +180,16 @@ class ChatTurn:
                         message="Claude 响应流在 result 之前结束",
                     ),
                 )
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="failed"))
         except AppError as exc:
             if self._interrupted(session):
                 yield self._stamp(session, self._synthetic_result(session))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="interrupted"))
             else:
                 yield self._stamp(session, ChatError(code=exc.code, message=exc.message))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="failed"))
         except (asyncio.CancelledError, GeneratorExit):
             abandoned = True
@@ -188,19 +198,21 @@ class ChatTurn:
             logger.exception("会话 %s 的轮内异常", session.session_id)
             if self._interrupted(session):
                 yield self._stamp(session, self._synthetic_result(session))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="interrupted"))
             else:
                 yield self._stamp(
                     session,
                     ChatError(code="chat_internal", message="会话处理失败,请查看后端日志"),
                 )
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="failed"))
         finally:
             session.last_activity = time.monotonic()
             session.interrupted = False
             if session.lock.locked():
                 session.lock.release()
-            if abandoned:
+            if abandoned and not end_sent:
                 with suppress(Exception):
                     await asyncio.shield(
                         self._service.close(session.session_id, reason="disconnected")
@@ -296,6 +308,9 @@ class ChatService:
         profile_id: str,
         cwd: str,
         cli_session_id: str | None = None,
+        *,
+        model: str | None = None,
+        effort: EffortLevel | None = None,
     ) -> ChatSessionInfo:
         if self._open_count() >= self._max_open_sessions:
             raise AppError(
@@ -306,8 +321,26 @@ class ChatService:
         self._pending_opens += 1
         try:
             profile = self._registry.get_profile(profile_id)
+            if model is not None:
+                known_models = {
+                    value
+                    for value in profile.model_map.model_dump().values()
+                    if isinstance(value, str) and value
+                }
+                if model not in known_models:
+                    raise AppError(
+                        "chat_model_invalid",
+                        f"模型不在 Profile {profile.name} 的模型列表中: {model}",
+                        status_code=400,
+                    )
             cwd_path = await anyio.to_thread.run_sync(_resolve_cwd, cwd)
-            session = await self._spawn(profile, cwd_path, cli_session_id)
+            session = await self._spawn(
+                profile,
+                cwd_path,
+                cli_session_id,
+                model=model,
+                effort=effort,
+            )
             self._sessions[session.session_id] = session
             return session.info()
         finally:
@@ -435,7 +468,11 @@ class ChatService:
             )
         try:
             profile = self._registry.get_profile(session.profile_id)
-            environment = self._resolver.build_environment(profile)
+            environment = self._resolver.build_environment(
+                profile,
+                model=session.model,
+                effort=session.effort,
+            )
             guard = GuardPolicy.from_paths(self._paths, cwd=session.cwd)
             options = self._build_options(
                 profile,
@@ -475,8 +512,13 @@ class ChatService:
         profile: Profile,
         cwd: Path,
         cli_session_id: str | None,
+        *,
+        model: str | None = None,
+        effort: EffortLevel | None = None,
     ) -> ChatSession:
-        environment = self._resolver.build_environment(profile)
+        environment = self._resolver.build_environment(profile, model=model, effort=effort)
+        effective_model = model if model is not None else profile.model_map.main
+        effective_effort = effort if effort is not None else profile.effort
         guard = GuardPolicy.from_paths(self._paths, cwd=cwd)
         options = self._build_options(profile, cwd, environment, guard, resume=cli_session_id)
         process_guard = ProcessGuard()
@@ -489,6 +531,8 @@ class ChatService:
             client=client,
             guard=guard,
             cli_session_id=cli_session_id,
+            model=effective_model,
+            effort=effective_effort,
         )
         try:
             await self._connect(client, resuming=cli_session_id is not None)

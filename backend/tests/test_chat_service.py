@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import cast
@@ -44,6 +44,7 @@ from app.schemas.chat import (
     TurnEnd,
     TurnResult,
 )
+from app.schemas.profile import EffortLevel, ModelMap
 from app.services.chat import ChatClient, ChatService, ChatTurn
 from app.services.registry import RegistryService
 from app.services.resolver import ResolverService
@@ -389,6 +390,36 @@ def test_abandoned_stream_closes_the_session_once(tmp_path: Path) -> None:
     _run(scenario)
 
 
+def test_consumer_closing_after_turn_end_keeps_the_session_open(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        scene = scripted_chat(
+            tmp_path,
+            turns=[
+                [init_message(), delta_message("一"), result_message()],
+                [init_message(), delta_message("二"), result_message()],
+            ],
+        )
+        info = await scene.service.open("p1", str(scene.work))
+        turn = await scene.service.send(info.session_id, "go")
+        iterator: AsyncIterator[ChatEvent] = turn.__aiter__()
+        events: list[ChatEvent] = []
+        async for event in iterator:
+            events.append(event)
+            if isinstance(event, TurnEnd):
+                break
+        _assert_turn_end(events, "completed")
+        await cast(AsyncGenerator[ChatEvent, None], iterator).aclose()
+
+        assert scene.service.session_info(info.session_id).state is SessionState.OPEN
+        assert scene.records[0].disconnect_calls == 0
+
+        events = await _drain(await scene.service.send(info.session_id, "again"))
+        _assert_turn_end(events, "completed")
+        assert scene.records[0].queries == ["go", "again"]
+
+    _run(scenario)
+
+
 def test_busy_send_is_rejected_and_close_all_releases_clients(tmp_path: Path) -> None:
     async def scenario() -> None:
         scene = scripted_chat(tmp_path, turns=[[]], client_cls=BlockingClient)
@@ -607,5 +638,107 @@ def test_background_reaper_retires_idle_sessions(tmp_path: Path) -> None:
         await scene.service.close_all()
         assert scene.service.reaper_running is False
         assert scene.service.list_sessions() == []
+
+    _run(scenario)
+
+
+def test_open_uses_profile_model_and_effort_defaults(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        scene = scripted_chat(
+            tmp_path,
+            turns=[[]],
+            model_map=ModelMap(main="main-model", sonnet="sonnet-model"),
+            effort=EffortLevel.HIGH,
+        )
+        info = await scene.service.open("p1", str(scene.work))
+
+        assert info.model == "main-model"
+        assert info.effort is EffortLevel.HIGH
+        options = scene.records[0].options
+        assert options is not None
+        assert options.env is not None
+        assert options.env["ANTHROPIC_MODEL"] == "main-model"
+        assert options.env["CLAUDE_CODE_EFFORT_LEVEL"] == "high"
+
+    _run(scenario)
+
+
+def test_open_applies_explicit_model_and_effort(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        scene = scripted_chat(
+            tmp_path,
+            turns=[[]],
+            model_map=ModelMap(main="main-model", sonnet="sonnet-model"),
+            effort=EffortLevel.HIGH,
+        )
+        info = await scene.service.open(
+            "p1",
+            str(scene.work),
+            model="sonnet-model",
+            effort=EffortLevel.LOW,
+        )
+
+        assert info.model == "sonnet-model"
+        assert info.effort is EffortLevel.LOW
+        options = scene.records[0].options
+        assert options is not None
+        assert options.env is not None
+        assert options.env["ANTHROPIC_MODEL"] == "sonnet-model"
+        assert options.env["CLAUDE_CODE_EFFORT_LEVEL"] == "low"
+
+    _run(scenario)
+
+
+def test_open_rejects_unknown_model_without_spawning(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        scene = scripted_chat(
+            tmp_path,
+            turns=[],
+            model_map=ModelMap(main="main-model"),
+        )
+        with pytest.raises(AppError) as captured:
+            await scene.service.open("p1", str(scene.work), model="not-in-profile")
+
+        assert captured.value.code == "chat_model_invalid"
+        assert captured.value.status_code == 400
+        assert scene.records == []
+        assert scene.service.list_sessions() == []
+
+    _run(scenario)
+
+
+def test_idle_resume_keeps_model_and_effort_overrides(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        scene = scripted_chat(
+            tmp_path,
+            turns=[
+                [init_message(), result_message()],
+                [delta_message("resumed"), result_message()],
+            ],
+            model_map=ModelMap(main="main-model", sonnet="sonnet-model"),
+            effort=EffortLevel.HIGH,
+        )
+        info = await scene.service.open(
+            "p1",
+            str(scene.work),
+            model="sonnet-model",
+            effort=EffortLevel.LOW,
+        )
+        await _drain(await scene.service.send(info.session_id, "one"))
+        await scene.service.sweep_idle(now=time.monotonic() + 601.0)
+
+        events = await _drain(await scene.service.send(info.session_id, "two"))
+        _assert_turn_end(events, "completed")
+        assert len(scene.records) == 2
+        options = scene.records[1].options
+        assert options is not None
+        assert options.env is not None
+        assert options.env["ANTHROPIC_MODEL"] == "sonnet-model"
+        assert options.env["CLAUDE_CODE_EFFORT_LEVEL"] == "low"
+        resumed = scene.service.session_info(info.session_id)
+        assert resumed.model == "sonnet-model"
+        assert resumed.effort is EffortLevel.LOW
+
+    _run(scenario)
 
     _run(scenario)

@@ -129,11 +129,27 @@ export interface DoctorProbesResponse {
 }
 
 let localToken: string | null = null
+const tokenListeners = new Set<() => void>()
 
 /** Keep the local API bearer token in memory only (ADR-021: no localStorage). */
 export function setLocalToken(token: string | null): void {
   const trimmed = token?.trim() ?? ''
-  localToken = trimmed ? trimmed : null
+  const next = trimmed ? trimmed : null
+  if (localToken === next) {
+    return
+  }
+  localToken = next
+  for (const listener of tokenListeners) {
+    listener()
+  }
+}
+
+/** Notify callers when the in-memory token changes; returns an unsubscribe function. */
+export function onLocalTokenChange(listener: () => void): () => void {
+  tokenListeners.add(listener)
+  return () => {
+    tokenListeners.delete(listener)
+  }
 }
 
 /** The token comes from ?token= / #token= on the self-test page or from setLocalToken. */
@@ -154,7 +170,7 @@ function tokenFromLocation(): string | null {
   return fromHash?.trim() ?? null
 }
 
-function authHeaders(hasBody: boolean): Record<string, string> {
+export function authHeaders(hasBody: boolean): Record<string, string> {
   const headers: Record<string, string> = {}
   if (hasBody) {
     headers['Content-Type'] = 'application/json'

@@ -21,7 +21,7 @@ from app.core.errors import AppError
 from app.core.paths import AppPaths
 from app.repositories.windows_env import RawEnvVar
 from app.schemas.env import EnvScopeName
-from app.schemas.profile import AuthKind, ModelMap, Profile
+from app.schemas.profile import AuthKind, EffortLevel, ModelMap, Profile
 from app.services.chat import ChatClient, ChatService
 from app.services.registry import RegistryService
 from app.services.resolver import ResolverService
@@ -46,15 +46,21 @@ class FakeEnvSource:
             raise self.editor_error
 
 
-def make_profile(profile_id: str = "p1", *, auth_kind: AuthKind = AuthKind.NONE) -> Profile:
+def make_profile(
+    profile_id: str = "p1",
+    *,
+    auth_kind: AuthKind = AuthKind.NONE,
+    model_map: ModelMap | None = None,
+    effort: EffortLevel | None = None,
+) -> Profile:
     now = datetime.now(UTC)
     return Profile(
         id=profile_id,
         name="测试 Profile",
         base_url="https://api.example.com",
         auth_kind=auth_kind,
-        model_map=ModelMap(main="claude-test"),
-        effort=None,
+        model_map=model_map if model_map is not None else ModelMap(main="claude-test"),
+        effort=effort,
         extra_env={},
         created_at=now,
         updated_at=now,
@@ -141,6 +147,8 @@ def scripted_chat(
     *,
     turns: list[list[object]],
     auth_kind: AuthKind = AuthKind.NONE,
+    model_map: ModelMap | None = None,
+    effort: EffortLevel | None = None,
     client_cls: type[FakeClient] = FakeClient,
     max_open_sessions: int = 3,
     idle_timeout_seconds: float = 600.0,
@@ -149,7 +157,7 @@ def scripted_chat(
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
     paths = AppPaths(tmp_path / "patchbay")
-    profile = make_profile(auth_kind=auth_kind)
+    profile = make_profile(auth_kind=auth_kind, model_map=model_map, effort=effort)
     records: list[FakeClient] = []
 
     def factory(options: ClaudeAgentOptions, transport: Transport) -> ChatClient:

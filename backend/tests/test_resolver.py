@@ -100,6 +100,38 @@ def test_model_slots_map_to_claude_code_variables(tmp_path: Path) -> None:
     assert config.env["CLAUDE_CODE_EFFORT_LEVEL"] == "high"
 
 
+def test_session_model_and_effort_override_profile_values(tmp_path: Path) -> None:
+    resolver, secrets, _ = _resolver(tmp_path)
+    profile = _profile(
+        model_map=ModelMap(main="main-model", sonnet="sonnet-model"),
+        effort=EffortLevel.HIGH,
+        extra_env={"PATCHBAY_MODE": "test"},
+    )
+    secrets.set(profile.id, "sk-test")
+    config = resolver.resolve(profile, model="sonnet-model", effort=EffortLevel.LOW)
+
+    assert config.model == "sonnet-model"
+    assert config.effort is EffortLevel.LOW
+    assert config.env["ANTHROPIC_MODEL"] == "sonnet-model"
+    assert config.env["CLAUDE_CODE_EFFORT_LEVEL"] == "low"
+
+
+def test_build_environment_accepts_session_overrides(tmp_path: Path) -> None:
+    resolver, secrets, _ = _resolver(tmp_path)
+    profile = _profile(model_map=ModelMap(main="main-model"), effort=EffortLevel.HIGH)
+    secrets.set(profile.id, "sk-test")
+    inherited = {
+        "ANTHROPIC_MODEL": "inherited-model",
+        "CLAUDE_CODE_EFFORT_LEVEL": "max",
+    }
+
+    environment = resolver.build_environment(
+        profile, inherited, model="session-model", effort=EffortLevel.MEDIUM
+    )
+    assert environment["ANTHROPIC_MODEL"] == "session-model"
+    assert environment["CLAUDE_CODE_EFFORT_LEVEL"] == "medium"
+
+
 def test_config_dir_and_base_url_are_injected(tmp_path: Path) -> None:
     resolver, secrets, paths = _resolver(tmp_path)
     profile = _profile()

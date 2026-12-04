@@ -24,6 +24,7 @@ from app.schemas.chat import (
     InterruptResponse,
     OpenChatSessionRequest,
     SessionClosed,
+    TurnEnd,
 )
 from app.services.chat import ChatService, ChatTurn
 
@@ -62,7 +63,13 @@ async def open_session(
     payload: OpenChatSessionRequest,
     service: ServiceDep,
 ) -> ChatSessionInfo:
-    return await service.open(payload.profile_id, payload.cwd, payload.cli_session_id)
+    return await service.open(
+        payload.profile_id,
+        payload.cwd,
+        payload.cli_session_id,
+        model=payload.model,
+        effort=payload.effort,
+    )
 
 
 @router.get("/sessions/{session_id}", response_model=ChatSessionInfo)
@@ -94,16 +101,20 @@ async def _stream_turn(
     session_id: str,
     turn: ChatTurn,
 ) -> AsyncIterator[str]:
+    ended = False
     try:
         async for event in turn:
+            if isinstance(event, TurnEnd):
+                ended = True
             yield f"data: {event.model_dump_json()}\n\n"
     except asyncio.CancelledError:
-        # The consumer went away; keep the session table honest even though no
-        # frame can be delivered anymore.
-        try:
-            await asyncio.shield(service.close(session_id, reason="disconnected"))
-        except BaseException:
-            logger.warning("SSE 消费端断开后关闭会话失败: %s", session_id)
+        # A consumer that leaves after the terminal frame has already received
+        # the whole turn; the session stays open for the next turn.
+        if not ended:
+            try:
+                await asyncio.shield(service.close(session_id, reason="disconnected"))
+            except BaseException:
+                logger.warning("SSE 消费端断开后关闭会话失败: %s", session_id)
         raise
 
 
