@@ -206,11 +206,12 @@ onBeforeUnmount(() => document.removeEventListener('pointerdown', onDocumentPoin
 .model-popover {
   position: absolute;
   inset-block-end: calc(100% + var(--sp-2));
-  inset-inline-start: 0;
+  inset-inline-end: 0;
   z-index: 20;
-  inline-size: min(26rem, 80vw);
+  inline-size: min(26rem, calc(100vw - var(--sp-4)));
   max-block-size: 24rem;
-  overflow: auto;
+  overflow-x: hidden;
+  overflow-y: auto;
   padding: var(--sp-2);
   border: var(--bw) solid var(--border-strong);
   border-radius: var(--r-md);

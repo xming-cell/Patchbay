@@ -508,3 +508,25 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   前端 `api/chat.ts`、`api/workspaces.ts`、`stores/chat.ts`、`stores/chatEvents.ts`、
   `components/chat/*`、`views/AiView.vue`。
 
+## ADR-028 chat session id 是唯一路由键；turn_end 之后断流不算放弃（修订 ADR-026）
+
+- 背景：009 实机发现同一会话只能发一轮。SSE 的 `session_started.session_id` 来自 Claude CLI init，是 resume id
+  （如 `d9c73279-...`）；前端 reducer 把它写进 transcript 后，第二轮请求 `/api/chat/sessions/{cli_id}/turns`，
+  命中 404。同时客户端收到 `turn_end` 后立即停止读取，会被后端 `CancelledError` / `GeneratorExit` 判为
+  消费端断开并 close 会话，出现「表里还是 open、下一轮却 404」的假象。
+- 决定：
+  1. Patchbay 的 `chat-...` session id 是 API 路由与前端状态的唯一权威；`SessionStarted` 只同步 model / cwd /
+     工具与权限信息，不得覆盖 session id。前端在 open 响应处设置 chat id，测试用 `cli-*` 专门验证不被覆盖。
+  2. `turn_end` 是每轮最后一条帧；已经 yield 过终态后，客户端关闭生成器 / 断流不再算 abandoned，会话保持 open。
+     服务层用 `end_sent` 判断，API 层用 `ended` 判断，两层都不能无条件 close。
+  3. 前端仍应在 `turn_end` 后把响应体读到 EOF（或显式 `reader.cancel()`），避免连接悬挂；但正确性不能依赖
+     客户端配合。
+- 理由：SSE 契约允许客户端在终态后立刻收尾；把传输层断开等同于「用户放弃本轮」会误杀正常多轮。CLI id 与
+  chat id 语义不同，混用会让路由层出现「表里有会话但 API 找不到」的假 404。
+- 代价：服务端多一个 `end_sent` 状态；客户端提前退出不再触发自动回收，异常退出的会话靠 008 的 idle 600s 回收兜底。
+- 已否决：前端收到 `turn_end` 后 break（实测会关会话）；把 CLI id 当 chat id（路由不稳定）；在 API 层统一 close
+  而不看终态（会误关）。
+- 落地：009 `backend/src/app/services/chat.py`、`backend/src/app/api/chat.py`、`frontend/src/stores/chatEvents.ts`、
+  `frontend/src/stores/chat.ts`、`frontend/src/api/chat.ts`；回归测试见 `backend/tests/test_chat_service.py`、
+  `backend/tests/test_chat_api.py`、`frontend/src/__tests__/ChatStore.spec.ts`、`frontend/src/__tests__/ChatStream.spec.ts`。
+

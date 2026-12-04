@@ -21,8 +21,10 @@ from support import (
     scripted_chat,
 )
 
+from app.api import chat as chat_api
 from app.core.local_auth import RuntimeInfo
 from app.main import app
+from app.schemas.chat import TurnEnd
 from app.schemas.profile import EffortLevel, ModelMap
 from app.services.chat import ChatService
 
@@ -116,6 +118,37 @@ def _frames(response: httpx.Response) -> list[dict[str, object]]:
         payload = line[len("data: ") :]
         frames.append(json.loads(payload))
     return frames
+
+
+class _EndingTurn:
+    def __aiter__(self) -> AsyncIterator[object]:
+        return self._generate()
+
+    async def _generate(self) -> AsyncIterator[object]:
+        yield TurnEnd(reason="completed")
+        raise asyncio.CancelledError
+
+
+class _RecordingService:
+    def __init__(self) -> None:
+        self.closed: list[tuple[str, str]] = []
+
+    async def close(self, session_id: str, *, reason: str = "closed") -> None:
+        self.closed.append((session_id, reason))
+
+
+def test_stream_wrapper_keeps_the_session_when_turn_end_was_sent() -> None:
+    async def scenario() -> None:
+        service = _RecordingService()
+        frames: list[str] = []
+        with pytest.raises(asyncio.CancelledError):
+            async for frame in chat_api._stream_turn(service, "s1", _EndingTurn()):
+                frames.append(frame)
+        assert len(frames) == 1
+        assert '"turn_end"' in frames[0]
+        assert service.closed == []
+
+    asyncio.run(scenario())
 
 
 def test_open_reports_profile_model_and_effort_defaults(api: Api) -> None:

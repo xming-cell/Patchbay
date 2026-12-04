@@ -50,6 +50,32 @@ describe('streamTurn', () => {
     expect(events[1]).toMatchObject({ type: 'turn_end', reason: 'completed' })
   })
 
+  it('cancels the response body when the consumer stops early', async () => {
+    let cancelled = false
+    const encoder = new TextEncoder()
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(
+          encoder.encode('data: {"type":"assistant_delta","seq":1,"text":"你"}\n\n'),
+        )
+      },
+      cancel() {
+        cancelled = true
+      },
+    })
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => ({ ok: true, status: 200, body }) as unknown as Response),
+    )
+
+    const iterator = streamTurn('s1', 'hello')
+    const first = await iterator.next()
+    expect(first.value).toMatchObject({ type: 'assistant_delta', text: '你' })
+    await iterator.return(undefined)
+
+    expect(cancelled).toBe(true)
+  })
+
   it('throws an ApiError for a non-ok response', async () => {
     await expect(collect([], 401)).rejects.toMatchObject({
       code: 'unauthorized',

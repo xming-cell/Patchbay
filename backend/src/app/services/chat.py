@@ -142,6 +142,7 @@ class ChatTurn:
         session = self._session
         abandoned = False
         finished = False
+        end_sent = False
         saw_result = False
         result_error = False
         try:
@@ -163,11 +164,13 @@ class ChatTurn:
                     finished = True
                     break
             if finished:
+                end_sent = True
                 yield self._stamp(
                     session, TurnEnd(reason=self._reason(session, saw_result, result_error))
                 )
             elif self._interrupted(session):
                 yield self._stamp(session, self._synthetic_result(session))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="interrupted"))
             else:
                 yield self._stamp(
@@ -177,13 +180,16 @@ class ChatTurn:
                         message="Claude 响应流在 result 之前结束",
                     ),
                 )
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="failed"))
         except AppError as exc:
             if self._interrupted(session):
                 yield self._stamp(session, self._synthetic_result(session))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="interrupted"))
             else:
                 yield self._stamp(session, ChatError(code=exc.code, message=exc.message))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="failed"))
         except (asyncio.CancelledError, GeneratorExit):
             abandoned = True
@@ -192,19 +198,21 @@ class ChatTurn:
             logger.exception("会话 %s 的轮内异常", session.session_id)
             if self._interrupted(session):
                 yield self._stamp(session, self._synthetic_result(session))
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="interrupted"))
             else:
                 yield self._stamp(
                     session,
                     ChatError(code="chat_internal", message="会话处理失败,请查看后端日志"),
                 )
+                end_sent = True
                 yield self._stamp(session, TurnEnd(reason="failed"))
         finally:
             session.last_activity = time.monotonic()
             session.interrupted = False
             if session.lock.locked():
                 session.lock.release()
-            if abandoned:
+            if abandoned and not end_sent:
                 with suppress(Exception):
                     await asyncio.shield(
                         self._service.close(session.session_id, reason="disconnected")

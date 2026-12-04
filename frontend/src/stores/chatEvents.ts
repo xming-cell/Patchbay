@@ -174,10 +174,11 @@ function addTool(
 export function applyChatEvent(state: ChatTranscript, event: ChatEvent): ChatTranscript {
   switch (event.type) {
     case 'session_started': {
+      // `session_id` is the Claude CLI resume id; the Patchbay chat session id is
+      // established when the session is opened and must stay authoritative.
       const started: SessionStartedEvent = event
       return {
         ...state,
-        sessionId: started.session_id,
         model: started.model,
         cwd: started.cwd,
         seq: event.seq,

@@ -69,7 +69,7 @@ describe('chat store', () => {
           return jsonResponse(session)
         }
         return sseResponse([
-          frame({ type: 'session_started', seq: 0, session_id: 's1', model: 'm', cwd: '/tmp', tools: [], permission_mode: null }),
+          frame({ type: 'session_started', seq: 0, session_id: 'cli-1', model: 'm', cwd: '/tmp', tools: [], permission_mode: null }),
           frame({ type: 'assistant_delta', seq: 1, text: '你' }),
           frame({ type: 'assistant_delta', seq: 2, text: '好' }),
           frame({ type: 'result', seq: 3, subtype: 'success', is_error: false, num_turns: 1, duration_ms: 1, total_cost_usd: 0.01, usage: { input_tokens: 3, output_tokens: 4 }, result_text: null, session_id: 's1' }),
@@ -104,6 +104,7 @@ describe('chat store', () => {
     })
     expect(store.locked).toBe(true)
     expect(store.phase).toBe('idle')
+    expect(store.transcript.sessionId).toBe('s1')
   })
 
   it('renders tool cards and keeps the assistant bubble above them', async () => {
@@ -181,6 +182,40 @@ describe('chat store', () => {
     expect(store.transcript.items).toHaveLength(0)
     expect(store.unauthorized).toBe(true)
     expect(store.error).toContain('本地访问令牌')
+  })
+
+  it('sends a second turn on the same session', async () => {
+    let turns = 0
+    const turnUrls: string[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/api/chat/sessions') {
+          return jsonResponse(session)
+        }
+        turns += 1
+        turnUrls.push(url)
+        return sseResponse([
+          frame({ type: 'session_started', seq: 0, session_id: 'cli-' + String(turns), model: 'm', cwd: '/tmp', tools: [], permission_mode: null }),
+          frame({ type: 'assistant_delta', seq: 1, text: turns === 1 ? '一' : '二' }),
+          frame({ type: 'turn_end', seq: 2, reason: 'completed' }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    await store.send('first', selection)
+    await store.send('second', selection)
+
+    expect(turns).toBe(2)
+    expect(turnUrls).toEqual([
+      '/api/chat/sessions/s1/turns',
+      '/api/chat/sessions/s1/turns',
+    ])
+    expect(store.transcript.items).toHaveLength(4)
+    expect(store.transcript.items[2]).toMatchObject({ role: 'user', text: 'second' })
+    expect(store.transcript.items[3]).toMatchObject({ role: 'assistant', text: '二' })
   })
 
   it('stops once and keeps reading until the interrupted turn ends', async () => {

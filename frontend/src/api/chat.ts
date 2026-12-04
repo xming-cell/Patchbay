@@ -227,10 +227,12 @@ export async function* streamTurn(
   const reader = response.body.getReader()
   const decoder = new TextDecoder()
   let buffer = ''
+  let ended = false
   try {
     while (true) {
       const { done, value } = await reader.read()
       if (done) {
+        ended = true
         break
       }
       buffer += decoder.decode(value, { stream: true })
@@ -253,6 +255,13 @@ export async function* streamTurn(
       }
     }
   } finally {
+    if (!ended) {
+      try {
+        await reader.cancel()
+      } catch {
+        // The body may already be aborted; releasing the lock is enough.
+      }
+    }
     reader.releaseLock()
   }
 }

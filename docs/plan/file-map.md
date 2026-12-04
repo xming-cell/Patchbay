@@ -27,7 +27,7 @@
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |
 | backend/src/app/api/chat.py | 008 | 新建 | 会话 open / send(SSE) / interrupt / close / 查询路由 |
-| backend/src/app/api/chat.py | 009 | 修改 | `open` 把 model / effort 转给 service |
+| backend/src/app/api/chat.py | 009 | 修改 | `open` 传 model / effort；仅 `turn_end` 前断流才关会话 |
 | backend/src/app/api/doctor.py | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |
 | backend/src/app/api/env.py | 005 | 新建 | `GET /api/env`、`GET /api/env/variable`、`GET /api/env/export`、`POST /api/env/open-editor` |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
@@ -56,7 +56,7 @@
 | backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
 | backend/src/app/services/chat.py | 007 | 新建 | ChatService：会话打开/发送/关闭、每会话 client 与锁 |
 | backend/src/app/services/chat.py | 008 | 修改 | interrupt、resume、空闲回收、容量与断开清理 |
-| backend/src/app/services/chat.py | 009 | 修改 | 保存并传递有效 model / effort，resume 保持覆盖 |
+| backend/src/app/services/chat.py | 009 | 修改 | 保存 model / effort；已发 `turn_end` 的断流不再判 abandoned |
 | backend/src/app/services/chat_events.py | 007 | 新建 | SDK 消息到 ChatEvent 的归一 |
 | backend/src/app/services/chat_guard.py | 007 | 新建 | 保护路径、Bash 命令判定、PreToolUse hook、disallowed_tools |
 | backend/src/app/services/chat_process.py | 007 | 新建 | Windows Job Object 与 POSIX 进程组兜底 |
@@ -101,7 +101,7 @@
 | docs/plan/decision-log.md | 004 | 修改 | ADR-021/022/023 补 004 已交付状态 |
 | docs/plan/decision-log.md | 007 | 修改 | 记录 007 的 env/成本/Job 决策 |
 | docs/plan/decision-log.md | 008 | 修改 | ADR-026：008 的六项拍板与理由 |
-| docs/plan/decision-log.md | 009 | 修改 | 新增 ADR-027，记录 009 的五项拍板 |
+| docs/plan/decision-log.md | 009 | 修改 | 新增 ADR-027（009 五项拍板）与 ADR-028（会话 id / 断流语义） |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
@@ -135,8 +135,8 @@
 | frontend/src/__tests__/AiView.spec.ts | 009 | 修改 | 新空态、工作区与发送可用性断言 |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |
 | frontend/src/__tests__/App.spec.ts | 006 | 修改 | 重写 / → /ai 的壳测试 |
-| frontend/src/__tests__/ChatStore.spec.ts | 009 | 新建 | chat store 的会话打开、流式、工具卡、停止、重试与 401 |
-| frontend/src/__tests__/ChatStream.spec.ts | 009 | 新建 | SSE 分帧、CRLF、坏 JSON 与 401 |
+| frontend/src/__tests__/ChatStore.spec.ts | 009 | 新建 | chat store 的会话打开、流式、工具卡、停止、重试、401 与多轮 |
+| frontend/src/__tests__/ChatStream.spec.ts | 009 | 新建 | SSE 分帧、CRLF、坏 JSON、401 与提前结束 cancel |
 | frontend/src/__tests__/ComposerBar.spec.ts | 009 | 新建 | 发送键、锁定态与 @ 插入 |
 | frontend/src/__tests__/ConfigDrawer.spec.ts | 006 | 新建 | 抽屉打开 / 关闭、2.2 内容 |
 | frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
@@ -146,7 +146,7 @@
 | frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |
 | frontend/src/__tests__/ToolLogo.spec.ts | 006 | 新建 | logo 加载失败回退 monogram |
 | frontend/src/__tests__/WorkspacePicker.spec.ts | 009 | 新建 | 浏览、父级、最近工作区与选择 |
-| frontend/src/api/chat.ts | 009 | 新建 | 会话 HTTP 与 SSE 流解析 |
+| frontend/src/api/chat.ts | 009 | 新建 | 会话 HTTP 与 SSE 流解析；提前结束读取时 cancel 响应体 |
 | frontend/src/api/client.ts | 001 | 新建 | 统一请求封装与 `ApiError` 归一 |
 | frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |
 | frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
@@ -159,7 +159,7 @@
 | frontend/src/components/chat/MarkdownBody.vue | 009 | 新建 | marked + DOMPurify 的助手消息渲染 |
 | frontend/src/components/chat/MessageBubble.vue | 009 | 新建 | 用户 / 助手消息与工具卡片容器 |
 | frontend/src/components/chat/MessageList.vue | 009 | 新建 | 消息列表与自动滚动 |
-| frontend/src/components/chat/ModelMenu.vue | 009 | 新建 | 按 Profile 分组的模型与强度选择 |
+| frontend/src/components/chat/ModelMenu.vue | 009 | 新建 | 按 Profile 分组的模型与强度选择；弹层右对齐、限宽、只纵向滚动 |
 | frontend/src/components/chat/ToolCard.vue | 009 | 新建 | 工具调用折叠 / 展开与结果回填 |
 | frontend/src/components/chat/WorkspacePicker.vue | 009 | 新建 | 目录浏览弹窗与最近工作区 |
 | frontend/src/components/config/ConfigDrawer.vue | 006 | 新建 | 560px 配置抽屉外壳 |
@@ -185,8 +185,8 @@
 | frontend/src/router/index.ts | 004 | 修改 | 加 `/config` 路由 |
 | frontend/src/router/index.ts | 005 | 修改 | 加 `/env` 路由 |
 | frontend/src/router/index.ts | 006 | 修改 | / → /ai，收编 /env，去掉 /config 页面 |
-| frontend/src/stores/chat.ts | 009 | 新建 | 会话 / 消息 / 发送 / 停止 / 重试状态机 |
-| frontend/src/stores/chatEvents.ts | 009 | 新建 | SSE 事件到消息状态的纯函数 reducer |
+| frontend/src/stores/chat.ts | 009 | 新建 | 会话状态机；用 open 返回的 chat id，`turn_end` 后继续读到 EOF |
+| frontend/src/stores/chatEvents.ts | 009 | 新建 | SSE reducer；不把 CLI session id 覆盖 chat id |
 | frontend/src/stores/profiles.ts | 004 | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
 | frontend/src/stores/shell.ts | 006 | 新建 | rail / 配置 / 设置抽屉状态 |
 | frontend/src/stores/workspaces.ts | 009 | 新建 | 当前工作区、目录列表、最近 5 个（localStorage） |

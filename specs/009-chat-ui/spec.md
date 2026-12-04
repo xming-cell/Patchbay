@@ -23,7 +23,9 @@
 - [x] T11 错误与门禁：401 显示令牌横幅（提示 `?token=` 或配置抽屉粘贴）；`chat_busy` / `chat_closed` / `chat_session_not_found` / `chat_capacity` / `chat_cwd_invalid` / `no_credentials` 各有不暴露堆栈的可读文案；Doctor 失败只显示状态徽标与提示，不禁用发送；发送前置条件只有「有 Profile + 有本地 token + 已选工作区」
 - [x] T12 输入区与新建：Enter 发送、Shift+Enter 换行、中文输入法组合期间 Enter 不发送；`@文件` 在当前光标处插入 `@`；空白输入不能发送；首条消息后 Profile / 模型 / 强度 / 工作区锁定（禁用并说明原因），新建对话后解锁；新建时若在流式先 interrupt 再 close，清空 transcript、保留工作区与选择；「历史」仍禁用并标注 010
 - [x] T13 测试：后端新增工作区 API 用例（默认主目录、子目录、父级、非法路径、权限、token）与 chat 覆盖值用例（open / resume / 非法 model / 422）；前端 vitest 覆盖 T3 / T4 / T6 / T7 / T8 / T9 / T10 / T12；`AiView.spec.ts` 旧断言随新文案同步更新，不删用例
-- [x] T14 文档：`docs/plan/decision-log.md` 新增 ADR-027（工作区点选、逐会话覆盖、Markdown 依赖、仅空失败重试、009 不落盘五项及理由）；`PROGRESS.md` 改写为 009 当前状态；`log.md` 按 `git diff` 校正为实际文件
+- [x] T14 文档：`docs/plan/decision-log.md` 新增 ADR-027（工作区点选、逐会话覆盖、Markdown 依赖、仅空失败重试、009 不落盘五项及理由）与 ADR-028（chat session id 权威、turn_end 后断流不关会话）；`PROGRESS.md` 改写为 009 当前状态；`log.md` 按 `git diff` 校正为实际文件
+- [x] T15 多轮会话：Patchbay chat session id 在收到 SSE `session_started` 后不被 Claude CLI 的 resume id 覆盖；同一会话第二次发送仍请求 `/api/chat/sessions/{chat_id}/turns` 并正常返回；客户端在 `turn_end` 后断开不算 abandoned，服务端不关闭会话；服务层、API 层与前端各有一条回归测试
+- [x] T16 模型菜单：弹层右对齐于触发按钮，宽度不超过视口（`calc(100vw - var(--sp-4))`），只纵向滚动；打开后菜单内和页面均不出现横向滚动条
 
 ## 范围
 
@@ -88,6 +90,8 @@ TROUBLESHOOTING.md
 10. 错误：401、429 `chat_capacity`、后端重启后的 404、`chat_closed` 各显示对应横幅；Doctor fail 不禁用发送。
 11. 新建：流式中新建先 interrupt 再 close，不留下未处理 rejection；新建后工作区保留、模型/强度解锁、transcript 清空。
 12. 输入法：组合期间按 Enter 不发送；`@` 插入到光标处而非末尾。
+13. 多轮：第一轮 `session_started` 携带 CLI id 时，第二轮仍用 open 返回的 chat id；`turn_end` 后客户端 aclose / 断流，会话保持 open 且下一轮可继续。
+14. 模型菜单：在视口右侧打开、窄视口（约 360px）下不产生横向滚动；模型名很长时省略号截断而不撑宽弹层。
 
 ## 不做（明确划界）
 - 不做 `history.db`、`/history` 路由、消息回放与刷新后恢复（010）。
@@ -110,7 +114,7 @@ TROUBLESHOOTING.md
 
 === guard: spec ===
 [ok] specs/009-chat-ui: spec.md + log.md, 44 file row(s)
-[ok] PROGRESS.md 24/30 lines
+[ok] PROGRESS.md 25/30 lines
 [ok] TROUBLESHOOTING.md 8 section(s) well formed
 
 [guard] PASS
@@ -119,7 +123,7 @@ TROUBLESHOOTING.md
 
 === guard: scope ===
 task card: specs/009-chat-ui (44 path rules)
-[ok] 5 changed file(s), all within scope
+[ok] 15 changed file(s), all within scope
 
 [guard] PASS
 
@@ -144,46 +148,39 @@ Success: no issues found in 29 source files
 
 === backend tests ===
 ........................................................................ [ 34%]
-........................................................................ [ 69%]
-s..............................................................          [100%]
-206 passed, 1 skipped in 2.80s
+........................................................................ [ 68%]
+..s..............................................................        [100%]
+208 passed, 1 skipped in 2.73s
 
 === frontend types ===
 
 === frontend lint ===
 Found 0 warnings and 0 errors.
-Finished in 51ms on 57 files with 144 rules using 16 threads.
+Finished in 59ms on 57 files with 144 rules using 16 threads.
 
 === frontend tests ===
 
  RUN  v4.1.12 /home/dev/projects/project4/frontend
 
- ✓ src/__tests__/ChatStream.spec.ts (2 tests) 24ms
- ✓ src/__tests__/ToolLogo.spec.ts (1 test) 53ms
- ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 115ms
- ✓ src/__tests__/ChatStore.spec.ts (5 tests) 107ms
- ✓ src/__tests__/NavRail.spec.ts (2 tests) 128ms
- ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 132ms
- ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 137ms
- ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 170ms
- ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 292ms
- ✓ src/__tests__/ConfigView.spec.ts (6 tests) 372ms
- ✓ src/__tests__/EnvView.spec.ts (13 tests) 396ms
- ✓ src/__tests__/App.spec.ts (2 tests) 77ms
- ✓ src/__tests__/AiView.spec.ts (5 tests) 182ms
+ ✓ src/__tests__/ChatStream.spec.ts (3 tests) 30ms
+ ✓ src/__tests__/ToolLogo.spec.ts (1 test) 58ms
+ ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 110ms
+ ✓ src/__tests__/ChatStore.spec.ts (6 tests) 102ms
+ ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 95ms
+ ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 112ms
+ ✓ src/__tests__/NavRail.spec.ts (2 tests) 114ms
+ ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 258ms
+ ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 159ms
+ ✓ src/__tests__/ConfigView.spec.ts (6 tests) 349ms
+ ✓ src/__tests__/EnvView.spec.ts (13 tests) 307ms
+ ✓ src/__tests__/App.spec.ts (2 tests) 69ms
+ ✓ src/__tests__/AiView.spec.ts (5 tests) 170ms
 
  Test Files  13 passed (13)
-      Tests  44 passed (44)
-   Start at  23:01:37
-   Duration  3.90s (transform 7.85s, setup 0ms, import 13.04s, tests 2.19s, environment 24.56s)
+      Tests  46 passed (46)
+   Start at  23:36:29
+   Duration  3.64s (transform 6.22s, setup 0ms, import 11.88s, tests 1.93s, environment 23.76s)
 
 
 All checks passed.
-
---- stderr ---
-$ vue-tsc --build
-$ run-s "lint:*"
-$ oxlint . --fix
-$ eslint . --fix --cache
-$ vitest --run
 ```

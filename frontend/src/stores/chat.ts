@@ -165,15 +165,12 @@ export const useChatStore = defineStore('chat', () => {
         model: selection.model,
         effort: selection.effort,
       })
-      transcript.value = applyChatEvent(transcript.value, {
-        type: 'session_started',
-        seq: 0,
-        session_id: info.session_id,
+      transcript.value = {
+        ...transcript.value,
+        sessionId: info.session_id,
         model: info.model,
         cwd: info.cwd,
-        tools: [],
-        permission_mode: null,
-      })
+      }
       return true
     } catch (reason) {
       applyFailure(reason)
@@ -204,10 +201,12 @@ export const useChatStore = defineStore('chat', () => {
         if (runId !== runCounter) {
           return
         }
+        if (sawEnd) {
+          continue
+        }
         applyEvent(event)
         if (event.type === 'turn_end') {
           sawEnd = true
-          break
         }
       }
       if (runId !== runCounter) {

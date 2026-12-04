@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import asyncio
 import time
-from collections.abc import AsyncIterator, Awaitable, Callable
+from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable
 from contextlib import suppress
 from pathlib import Path
 from typing import cast
@@ -386,6 +386,36 @@ def test_abandoned_stream_closes_the_session_once(tmp_path: Path) -> None:
         assert session.state is SessionState.CLOSED
         assert session.lock.locked() is False
         assert scene.records[0].disconnect_calls == 1
+
+    _run(scenario)
+
+
+def test_consumer_closing_after_turn_end_keeps_the_session_open(tmp_path: Path) -> None:
+    async def scenario() -> None:
+        scene = scripted_chat(
+            tmp_path,
+            turns=[
+                [init_message(), delta_message("一"), result_message()],
+                [init_message(), delta_message("二"), result_message()],
+            ],
+        )
+        info = await scene.service.open("p1", str(scene.work))
+        turn = await scene.service.send(info.session_id, "go")
+        iterator: AsyncIterator[ChatEvent] = turn.__aiter__()
+        events: list[ChatEvent] = []
+        async for event in iterator:
+            events.append(event)
+            if isinstance(event, TurnEnd):
+                break
+        _assert_turn_end(events, "completed")
+        await cast(AsyncGenerator[ChatEvent, None], iterator).aclose()
+
+        assert scene.service.session_info(info.session_id).state is SessionState.OPEN
+        assert scene.records[0].disconnect_calls == 0
+
+        events = await _drain(await scene.service.send(info.session_id, "again"))
+        _assert_turn_end(events, "completed")
+        assert scene.records[0].queries == ["go", "again"]
 
     _run(scenario)
 
