@@ -33,6 +33,8 @@ _JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE = 0x00002000
 _PROCESS_SET_QUOTA = 0x0100
 _PROCESS_TERMINATE = 0x0001
 _TERMINATE_GRACE_SECONDS = 3.0
+# Windows 的类型签名里没有 SIGKILL; 本常量只在 POSIX 分支使用, 回退值不会被执行到。
+_SIGKILL: int = getattr(signal, "SIGKILL", signal.SIGTERM)
 
 
 class ProcessGuardError(RuntimeError):
@@ -320,7 +322,7 @@ class ProcessGuard:
             time.sleep(0.05)
         for pid in pids:
             if _is_alive(pid):
-                _signal(pid, signal.SIGKILL)
+                _signal(pid, _SIGKILL)
         self._pid = None
 
 

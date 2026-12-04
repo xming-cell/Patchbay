@@ -159,3 +159,7 @@ DENY OK; requests=3
 ```
 
 `config.json` 未生成。hook 的 `on_failure="block"`、`cwd` 内普通文件放行由 `test_chat_guard.py` 覆盖。
+
+### 2026-12-04 CI 修复：Windows 上的 signal.SIGKILL
+
+Windows job 的 mypy 报 `chat_process.py:323: Module has no attribute "SIGKILL"`（Linux 的类型签名有该常量，所以本地不报）。改为模块级 `_SIGKILL: int = getattr(signal, "SIGKILL", signal.SIGTERM)`，仅 POSIX 分支使用；本地 `uv run mypy --platform win32 src` 复现并验证通过。行为不变，无需改测试。
