@@ -163,3 +163,7 @@ DENY OK; requests=3
 ### 2026-12-04 CI 修复：Windows 上的 signal.SIGKILL
 
 Windows job 的 mypy 报 `chat_process.py:323: Module has no attribute "SIGKILL"`（Linux 的类型签名有该常量，所以本地不报）。改为模块级 `_SIGKILL: int = getattr(signal, "SIGKILL", signal.SIGTERM)`，仅 POSIX 分支使用；本地 `uv run mypy --platform win32 src` 复现并验证通过。行为不变，无需改测试。
+
+### 2026-12-04 CI 修复二：Job Object 之前已派生的子进程
+
+Windows 实机跑 `test_windows_job_object_kills_grandchild` 失败：测试先让 PowerShell 派生 `cmd.exe`，再把 PowerShell 挂进 Job Object；Job Object 只对挂入之后创建的子进程生效，所以关闭 Job 后 `cmd.exe` 仍存活。`ProcessGuard` 在关闭/终止时先用 `taskkill /PID <pid> /T /F` 清理整棵进程树，再 `TerminateJobObject` 并关闭句柄，覆盖 attach 之前就已存在的子进程（生产路径在 initialize 前 attach，但仍可能撞上竞态）。

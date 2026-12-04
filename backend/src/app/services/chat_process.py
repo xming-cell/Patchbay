@@ -184,6 +184,23 @@ def _signal(pid: int, sig: int) -> None:
         os.kill(pid, sig)
 
 
+def _taskkill_tree(pid: int) -> None:
+    """Kill the process tree rooted at pid, including children spawned before attach."""
+
+    flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
+    try:
+        subprocess.run(
+            ["taskkill", "/PID", str(pid), "/T", "/F"],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            check=False,
+            timeout=10,
+            creationflags=flags,
+        )
+    except (OSError, subprocess.SubprocessError):
+        logger.warning("taskkill 清理进程树失败: pid=%s", pid)
+
+
 class ProcessGuard:
     """Attach one spawned CLI process to a kill-on-close container."""
 
@@ -226,6 +243,7 @@ class ProcessGuard:
                 return
             self._closed = True
             if os.name == "nt":
+                self._terminate_windows()
                 self._close_windows()
             else:
                 self._terminate_posix()
@@ -285,6 +303,8 @@ class ProcessGuard:
         self._job = int(job)
 
     def _terminate_windows(self) -> None:
+        if self._pid is not None:
+            _taskkill_tree(self._pid)
         if self._job is None:
             return
         kernel32 = _kernel32()
