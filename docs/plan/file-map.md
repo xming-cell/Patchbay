@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 13 张卡、312 行。
+> 覆盖 14 张卡、319 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -23,6 +23,7 @@
 | PROGRESS.md | 009 | 修改 | 改写为 009 当前状态 |
 | PROGRESS.md | 010 | 改 | 改写为 010 当前状态、未决问题、下一步 |
 | PROGRESS.md | 011 | 修改 | 当前状态与下一步改成 011 |
+| PROGRESS.md | 012 | 修改 | 当前状态换成 012 修 CI 红，未决问题补测试改动记录 |
 | PROGRESS.md | 013 | 修改 | 当前状态换成 013 这一条 |
 | PROGRESS.md | 014 | 修改 | 当前状态换成 014，补改断言记录 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
@@ -31,6 +32,7 @@
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
 | TROUBLESHOOTING.md | 009 | 修改 | 记录 Windows 慢源、本地 wheel 与 UV_NO_SYNC 的排障步骤 |
 | TROUBLESHOOTING.md | 011 | 修改 | 补无窗口/端口占用/浏览器没打开三条 |
+| TROUBLESHOOTING.md | 012 | 修改 | 记录 CI windows-latest 的 `Module has no attribute "flock"` 现象与解法 |
 | TROUBLESHOOTING.md | 013 | 修改 | 记录现象 → 原因 → 解决 |
 | backend/patchbay_entry.py | 011 | 新建 | PyInstaller / 开发模式共用的启动入口 |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
@@ -56,6 +58,7 @@
 | backend/src/app/core/version.py | 011 | 新建 | `__version__` 单一来源与 `is_frozen()` |
 | backend/src/app/dev.py | 013 | 新建 | 开发启动器：给 uvicorn 一个 Proactor 工厂，Windows 上 --reload 也能起子进程 |
 | backend/src/app/launcher.py | 011 | 新建 | 单实例、端口避让、日志、起 uvicorn、开浏览器 |
+| backend/src/app/launcher.py | 012 | 修改 | POSIX 分支改用 `importlib.import_module("fcntl")`，与 msvcrt 分支对称，绕开 win32 下 typeshed 的属性守卫 |
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
 | backend/src/app/main.py | 005 | 修改 | 注册 env 路由 |
@@ -110,6 +113,7 @@
 | backend/tests/test_chat_events.py | 014 | 修改 | thinking 映射的契约测试 |
 | backend/tests/test_chat_guard.py | 007 | 新建 | 保护路径/Bash 判定/hook 拒绝 |
 | backend/tests/test_chat_history.py | 010 | 新建 | 聊天写入历史、恢复快照、失败只读、追加同一条记录 |
+| backend/tests/test_chat_loop.py | 012 | 修改 | 用显式构造的 Selector 循环替掉宿主默认循环，Windows 上也能验证「win32 拒 Selector」 |
 | backend/tests/test_chat_loop.py | 013 | 新建 | 循环检查（win32/Linux 两支）与工厂返回值的单测 |
 | backend/tests/test_chat_process.py | 007 | 新建 | Job Object 真实 spawn（Windows）与进程组兜底 |
 | backend/tests/test_chat_service.py | 007 | 新建 | 会话生命周期、并发、关闭、成本透出 |
@@ -154,6 +158,7 @@
 | docs/plan/file-map.md | 008 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/file-map.md | 010 | 改 | `map.py` 自动重建文件地图 |
 | docs/plan/file-map.md | 011 | 修改 | `map.py` 自动重建 |
+| docs/plan/file-map.md | 012 | 修改 | `map.py` 自动重建（316 → 317 行） |
 | docs/plan/file-map.md | 013 | 修改 | map.py 自动重建（本卡新增的 7 行） |
 | docs/plan/file-map.md | 014 | 修改 | map.py 自动重建 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
@@ -288,6 +293,7 @@
 | rules/testing.md | 001 | 新建 | 测试顺序、只测行为、边界必须覆盖 |
 | scripts/build_win.py | 011 | 新建 | Windows 前端构建 + PyInstaller onedir + zip + 校验 |
 | scripts/check.py | 001 | 新建 | 一键验收，串起全部检查 |
+| scripts/check.py | 012 | 修改 | 新增「异平台类型」步骤：本机平台之外再跑一遍 `mypy --platform` |
 | scripts/guards.py | 001 | 新建 | `scope` / `forbidden` / `spec` 三道门禁 |
 | scripts/guards.py | 006 | 修改 | forbidden 增加 .vue/.css 的 px / hex 检查 |
 | scripts/map.py | 001 | 新建 | 合并各卡 `log.md` 生成 `docs/plan/file-map.md`（v2 追加） |
@@ -317,4 +323,5 @@
 | specs/CURRENT | 009 | 修改 | 008 → 009 |
 | specs/CURRENT | 010 | 改 | 指向 010 |
 | specs/CURRENT | 011 | 修改 | 指向 011 |
+| specs/CURRENT | 012 | 修改 | 指向 012 |
 | specs/CURRENT | 014 | 修改 | 指向 014 |

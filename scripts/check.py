@@ -34,6 +34,14 @@ def main() -> None:
     run("backend lint", ["uv", "run", "ruff", "check", "."], BACKEND)
     run("backend format", ["uv", "run", "ruff", "format", "--check", "."], BACKEND)
     run("backend types", ["uv", "run", "mypy", "src"], BACKEND)
+    # 异平台类型：win32 与 POSIX 的 typeshed 差异（fcntl / msvcrt 的平台守卫）只在
+    # 对方目标下才暴露，本机平台验收永远看不到。
+    foreign = "linux" if IS_WIN else "win32"
+    run(
+        f"backend types ({foreign})",
+        ["uv", "run", "mypy", "--platform", foreign, "src"],
+        BACKEND,
+    )
     run("backend tests", ["uv", "run", "pytest", "-q"], BACKEND)
     run("frontend types", ["pnpm", "run", "type-check"], FRONTEND)
     run("frontend lint", ["pnpm", "run", "lint"], FRONTEND)

@@ -130,8 +130,10 @@ class InstanceLock:
 
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
             else:
-                import fcntl
-
+                # importlib, not "import fcntl": under a win32 mypy target the typeshed
+                # fcntl exists but every name in it is platform-guarded, so a plain
+                # import turns flock/LOCK_* into attr-defined errors.
+                fcntl = importlib.import_module("fcntl")
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             with contextlib.suppress(OSError):
@@ -152,8 +154,7 @@ class InstanceLock:
                 handle.seek(0)
                 msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
             else:
-                import fcntl
-
+                fcntl = importlib.import_module("fcntl")
                 fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
         except OSError:
             pass

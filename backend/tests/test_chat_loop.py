@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+from typing import cast
 
 import pytest
 
@@ -15,8 +16,17 @@ def _new_loop() -> asyncio.AbstractEventLoop:
     return asyncio.new_event_loop()
 
 
+def _new_selector_loop() -> asyncio.AbstractEventLoop:
+    """显式构造 Selector 循环: Windows 的 new_event_loop() 给的是 Proactor.
+
+    uvicorn 在 --reload 下交给我们的正是 SelectorEventLoop (见 app/dev.py 的说明),
+    所以这里构造真实会出现的循环类型, 而不是伪造对象.
+    """
+    return cast(asyncio.AbstractEventLoop, asyncio.SelectorEventLoop())
+
+
 def test_windows_selector_loop_is_rejected() -> None:
-    loop = _new_loop()
+    loop = _new_selector_loop()
     try:
         with pytest.raises(AppError) as info:
             ensure_subprocess_capable_loop(loop, platform="win32")
@@ -28,7 +38,7 @@ def test_windows_selector_loop_is_rejected() -> None:
 
 
 def test_posix_selector_loop_is_allowed() -> None:
-    loop = _new_loop()
+    loop = _new_selector_loop()
     try:
         ensure_subprocess_capable_loop(loop, platform="linux")
         ensure_subprocess_capable_loop(loop, platform="darwin")

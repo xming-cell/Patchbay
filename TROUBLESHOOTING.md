@@ -76,3 +76,8 @@
 ### 启动后浏览器没有自动打开
 - **原因**：默认浏览器关联异常，或系统策略阻止了 `start`；程序本身仍在跑。
 - **解决**：手动打开 `http://127.0.0.1:<端口>/#token=<token>`；端口和 token 在 `%LOCALAPPDATA%\patchbay\runtime.json`，日志里不会打印 token。
+
+### CI 只有 windows-latest 红：mypy 报 `Module has no attribute "flock"`
+- **现象**：GitHub Actions 里 `ubuntu-latest` / `macos-15-intel` 绿，`windows-latest` 在 `backend types` 步红，报 `src\app\launcher.py:135: error: Module has no attribute "flock"  [attr-defined]`（`LOCK_EX` / `LOCK_NB` / `LOCK_UN` 同样，共 5 条）。
+- **原因**：`InstanceLock` 用 `os.name == "nt"` 分流，POSIX 分支写成 `import fcntl`。mypy 在 win32 目标下能解析到 typeshed 的 `fcntl`，但它的全部定义都压在 `sys.platform != "win32"` 守卫里，于是每个属性都成了 `attr-defined`；`os.name` 不是 mypy 能静态折叠的条件，两个分支都会被检查。本地一直在 WSL 跑 `check.py`（platform=linux），所以没暴露。
+- **解决**：POSIX 分支改用 `fcntl = importlib.import_module("fcntl")`，与既有 `msvcrt` 分支对称；`scripts/check.py` 另加「异平台类型」步骤（Windows 跑 `mypy --platform linux`，其它平台跑 `--platform win32`），这类错误以后在任一平台验收都能拦住。自检：`cd backend; uv run mypy --platform win32 src`。
