@@ -63,6 +63,12 @@ async def open_session(
     payload: OpenChatSessionRequest,
     service: ServiceDep,
 ) -> ChatSessionInfo:
+    if payload.history_id is not None:
+        return await service.open_history(payload.history_id)
+    if payload.profile_id is None or payload.cwd is None:
+        # The request model already enforces this pair; this keeps the service
+        # signature honest for type checkers.
+        raise ValueError("新建会话缺少 profile_id 或 cwd")
     return await service.open(
         payload.profile_id,
         payload.cwd,

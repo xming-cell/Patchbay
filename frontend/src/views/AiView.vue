@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { RotateCcw } from 'lucide-vue-next'
 import AppTopbar from '../components/shell/AppTopbar.vue'
 import ToolRail from '../components/shell/ToolRail.vue'
 import ChatBanner from '../components/chat/ChatBanner.vue'
@@ -48,8 +49,12 @@ const doctorState = computed(() =>
   chat.profileId ? profiles.doctorState(chat.profileId) : 'untested',
 )
 const configured = computed(() => profiles.defaultProfile !== null)
+const hasSession = computed(() => chat.transcript.sessionId !== null)
 const canCompose = computed(
-  () => configured.value && tokenPresent.value && !profiles.unauthorized,
+  () =>
+    (configured.value || hasSession.value) &&
+    tokenPresent.value &&
+    !profiles.unauthorized,
 )
 const canSend = computed(
   () =>
@@ -102,7 +107,7 @@ const emptyDetail = computed(() => {
 
 const composerPlaceholder = computed(() => {
   if (profiles.loading) return '正在加载配置…'
-  if (!configured.value) return '先添加默认配置'
+  if (!configured.value) return hasSession.value ? '继续这个已恢复的会话' : '先添加默认配置'
   if (!tokenPresent.value || profiles.unauthorized) return '需要本地访问令牌'
   if (workspaces.current === null) return '先选择一个工作区'
   return '输入消息，Enter 发送，Shift+Enter 换行'
@@ -130,16 +135,30 @@ watch(
 
 onMounted(() => {
   void profiles.load()
+  void restoreActive()
 })
 
+async function restoreActive(): Promise<void> {
+  if (!(await chat.restoreActive())) {
+    return
+  }
+  if (chat.transcript.cwd !== null) {
+    workspaces.choose(chat.transcript.cwd)
+  }
+}
+
 async function onSend(): Promise<void> {
-  if (!canSend.value || !workspaces.current || !chat.profileId) {
+  if (
+    !canSend.value ||
+    !workspaces.current ||
+    (!chat.profileId && chat.transcript.sessionId === null)
+  ) {
     return
   }
   const text = composerText.value
   composerText.value = ''
   const sent = await chat.send(text, {
-    profileId: chat.profileId,
+    profileId: chat.profileId ?? '',
     cwd: workspaces.current,
     model: chat.model,
     effort: chat.effort,
@@ -156,6 +175,14 @@ async function onRetry(): Promise<void> {
 async function onNewChat(): Promise<void> {
   await chat.newConversation()
   composerText.value = ''
+  const profile = profiles.defaultProfile
+  if (profile) {
+    chat.configure(profile.id, profile.model_map.main, profile.effort)
+  }
+}
+
+function displayDate(value: string): string {
+  return value.slice(0, 10)
 }
 
 function onPickWorkspace(): void {
@@ -191,6 +218,18 @@ function onSelectEffort(value: EffortLevel | null): void {
           @new-chat="onNewChat"
           @config="shell.openConfig"
         />
+
+        <div v-if="chat.resumedFrom" class="resume-banner" role="status">
+          <RotateCcw :size="15" />
+          <span class="resume-title">已恢复 · {{ displayDate(chat.resumedFrom.createdAt) }} 的会话</span>
+          <span class="resume-meta">
+            原配置：{{ chat.resumedFrom.profileName ?? '原 Profile' }} ·
+            {{ chat.resumedFrom.model ?? '未记录模型' }}
+            <template v-if="chat.resumedFrom.effort">
+              · {{ chat.resumedFrom.effort }}
+            </template>
+          </span>
+        </div>
 
         <ChatEmpty
           v-if="!chat.hasMessages"
@@ -273,5 +312,26 @@ function onSelectEffort(value: EffortLevel | null): void {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
+}
+
+.resume-banner {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1) var(--sp-2);
+  align-items: center;
+  padding: var(--sp-2) var(--sp-4);
+  border-block-end: var(--bw) solid var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text);
+  font-size: var(--fs-sm);
+}
+
+.resume-title {
+  font-weight: 600;
+}
+
+.resume-meta {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 </style>

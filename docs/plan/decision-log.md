@@ -530,3 +530,49 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   `frontend/src/stores/chat.ts`、`frontend/src/api/chat.ts`；回归测试见 `backend/tests/test_chat_service.py`、
   `backend/tests/test_chat_api.py`、`frontend/src/__tests__/ChatStore.spec.ts`、`frontend/src/__tests__/ChatStream.spec.ts`。
 
+## ADR-029 010 历史：归档优先、只追加、恢复用快照（修订 ADR-017 的 D-11）
+
+- 背景：009 的 transcript 只活在内存，刷新/重启即丢。plan 原 D-11 是「不自动删；手动清空 / 导出」，
+  但导出与搜索已明确不在 010，永久删除也缺少安全入口（要同时处理 sqlite 行、私有 CLI session 文件、
+  正在运行的 turn）。若把「删除」和「落盘」挤进同一张 2 天的卡，最容易被误删。
+- 决定：
+  1. **history.db 是 app 自有的唯一历史真相**，位于 `%LOCALAPPDATA%\patchbay\history\history.db`；
+     只用 `PRAGMA user_version` 迁移（当前 1）。启动先把现有文件复制为 `history.db.bak`，再跑
+     `PRAGMA integrity_check`；损坏或版本高于当前时整个服务只读（API 503 `history_unavailable`），
+     保留原文件，不静默重建。理由：历史不可再生，宁可看不了也不能被空库覆盖。
+  2. **D-11 改为「归档优先，永久删除后续且仅手动，不做自动删除」**。010 只提供 archive / unarchive：
+     归档只把 `archived_at` 置位，让记录从默认列表消失，不搬文件、不删 CLI session、不删消息；
+     同一对话重复归档/取消归档幂等。不做保留天数、磁盘配额、后台定时归档，也不做单条删除 /
+     清空全部 / 永久删除；这些留到后续卡，且只能由用户手动触发。理由：先用零风险动作解决
+     「列表变长」，删除另行设计可恢复路径与运行中保护。
+  3. **落盘时机按「用户输入优先」**：打开会话就写 conversation（profile_snapshot 只含名称 / base_url /
+     model / effort，绝不写 token）；用户消息在 `POST /turns` 开始流之前同步落盘；助手文本与工具调用
+     在该轮 `turn_end` 一次性落盘（按 turn_index 可重放替换，不重复累积）；后端启动把遗留 `active`
+     统一标为 `interrupted`。理由：用户说过的话不能因为进程崩溃丢；助手半截输出则允许丢，
+     避免把未完成轮次伪装成完整历史。
+  4. **继续写回同一条 conversation，不复制新记录**：`POST /api/chat/sessions` 的 `history_id` 使用快照的
+     model / effort / base_url，跳过「model 必须在当前 model_map」的校验；新输入追加到原记录；
+     已归档会话继续前自动 unarchive。失败（Profile 已删、无 secret、cwd 不存在、私有 session 丢失/损坏、
+     CLI 恢复失败）归类为 `history_readonly` / `chat_resume_failed` 等并保留原始错误，历史仍可只读查看；
+     绝不偷偷切默认 Profile，也不偷偷新建会话。
+  5. **恢复入口只在 `/history`；`/ai` 的刷新恢复只针对后端仍存活的同一会话**。前端把
+     `{sessionId, historyId}` 放在 `sessionStorage`；刷新时 `GET /api/chat/sessions/{id}` 还活着才回填历史，
+     后端重启返回 404 就回空白新对话，不自动 resume。恢复后顶部显示「已恢复 · <日期> 的会话」
+     与原 Profile / 模型快照。
+  6. **CLI 版本只记录、不设门槛**：conversation 存 `cli_version`（SDK 自带 CLI 常量），历史页展示用于排查；
+     恢复时不比较版本，直接尝试，失败按上面的分类降级只读。理由：版本门槛会把本可恢复的会话提前判死，
+     而恢复失败本身已有明确错误通道。
+- 理由：010 的目标是「先不丢、能回看、能接着聊」，不是「生命周期管理」。把不可逆的删除排除在外，
+  落盘、归档、恢复三条路径都能独立测试；快照恢复则保证旧会话不被用户后来的默认配置悄悄改写。
+- 代价：history.db 会单调增长，用户暂时只能归档不能删；启动备份每次复制整库（当前量级可接受）；
+  恢复依赖私有 CLI session，文件被 CLI 清理后只能只读；`/ai` 刷新恢复依赖 sessionStorage，
+  换标签页/换浏览器不继承。
+- 已否决：010 顺手做导出/搜索/批量归档/收藏（范围溢出，且都要新的 UI 与权限）；自动清理 + 保留天数
+  （误删风险，且需磁盘配额）；恢复时改用当前默认 Profile（违反 ADR-016 #5 的快照原则）；
+  CLI 版本不同直接判只读（把可尝试的恢复提前放弃）；整轮结束才写用户消息（崩溃丢输入）。
+- 落地：010 `backend/src/app/repositories/history.py`、`services/history.py`、`schemas/history.py`、
+  `api/history.py`、`services/chat.py`、`api/chat.py`、`main.py`、`core/paths.py`；
+  前端 `api/history.ts`、`stores/history.ts`、`stores/chat.ts`、`stores/chatEvents.ts`、
+  `views/HistoryView.vue`、`views/AiView.vue`、`components/history/*`、`router/index.ts`、
+  `components/shell/AppTopbar.vue`；验收见 `specs/010-history-resume/spec.md`。
+

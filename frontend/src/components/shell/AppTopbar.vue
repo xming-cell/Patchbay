@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { computed } from 'vue'
+import { useRouter } from 'vue-router'
 import { AlertTriangle, FolderOpen, History, Plus, Settings } from 'lucide-vue-next'
 import Button from '../ui/Button.vue'
 import ToolLogo from './ToolLogo.vue'
@@ -33,6 +34,7 @@ const emit = defineEmits<{
 
 const profiles = useProfilesStore()
 const shell = useShellStore()
+const router = useRouter()
 
 const resolvedProfileName = computed(() => {
   if (props.profileName) {
@@ -108,9 +110,9 @@ function openConfig(): void {
       <Button
         size="icon"
         variant="ghost"
-        disabled
-        title="历史将在 010 接入"
+        title="历史"
         aria-label="历史"
+        @click="router.push('/history')"
       >
         <History :size="16" />
       </Button>

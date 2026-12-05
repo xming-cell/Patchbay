@@ -11,8 +11,9 @@ from __future__ import annotations
 from enum import StrEnum
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from app.schemas.history import HistoryProfileSnapshot
 from app.schemas.profile import EffortLevel
 
 TurnEndReason = Literal["completed", "interrupted", "failed"]
@@ -120,23 +121,32 @@ class ChatSessionInfo(BaseModel):
     total_cost_usd: float = 0.0
     model: str | None = None
     effort: EffortLevel | None = None
+    history_id: str | None = None
+    resumed: bool = False
+    profile_name: str | None = None
+    profile_snapshot: HistoryProfileSnapshot | None = None
 
 
 class OpenChatSessionRequest(BaseModel):
-    """Body of `POST /api/chat/sessions`; `cli_session_id` resumes an old CLI session."""
+    """Body of `POST /api/chat/sessions`.
+
+    A new conversation sends `profile_id` + `cwd`; resuming an old one sends
+    `history_id` and ignores those two because the stored snapshot is authoritative.
+    """
 
     model_config = ConfigDict(extra="forbid")
 
-    profile_id: str = Field(min_length=1)
-    cwd: str = Field(min_length=1)
+    profile_id: str | None = Field(default=None, min_length=1)
+    cwd: str | None = Field(default=None, min_length=1)
+    history_id: str | None = Field(default=None, min_length=1)
     cli_session_id: str | None = Field(default=None, min_length=1)
     model: str | None = Field(default=None, min_length=1)
     effort: EffortLevel | None = None
 
-    @field_validator("profile_id", "cwd")
+    @field_validator("profile_id", "cwd", "history_id")
     @classmethod
-    def _require_content(cls, value: str) -> str:
-        if not value.strip():
+    def _require_content(cls, value: str | None) -> str | None:
+        if value is not None and not value.strip():
             raise ValueError("不能为空")
         return value
 
@@ -146,6 +156,12 @@ class OpenChatSessionRequest(BaseModel):
         if value is not None and not value.strip():
             raise ValueError("不能为空")
         return value
+
+    @model_validator(mode="after")
+    def _require_target(self) -> OpenChatSessionRequest:
+        if self.history_id is None and (self.profile_id is None or self.cwd is None):
+            raise ValueError("新建会话需要 profile_id 和 cwd,恢复会话需要 history_id")
+        return self
 
 
 class ChatTurnRequest(BaseModel):

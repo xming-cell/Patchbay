@@ -3,6 +3,7 @@ import type {
   SessionStartedEvent,
   TurnEndEvent,
 } from '../api/chat'
+import type { HistoryDetail, HistoryMessage } from '../api/history'
 
 export type TurnReason = 'completed' | 'interrupted' | 'failed'
 
@@ -271,6 +272,44 @@ export function applyChatEvent(state: ChatTranscript, event: ChatEvent): ChatTra
     }
     default:
       return state
+  }
+}
+
+export function transcriptItemsFromHistory(messages: HistoryMessage[]): TranscriptItem[] {
+  return messages.map((message) => {
+    if (message.kind === 'tool') {
+      const toolUseId = message.tool_use_id ?? newId('history-tool')
+      const call: ToolCall = {
+        id: newId('tool'),
+        toolUseId,
+        name: message.tool_name ?? 'tool',
+        input: message.tool_input ?? {},
+        result: message.tool_result,
+        isError: message.tool_is_error,
+        running: false,
+      }
+      return { kind: 'tool', id: call.id, call }
+    }
+    return {
+      kind: 'message',
+      id: newId('history'),
+      role: message.kind,
+      text: message.text ?? '',
+    }
+  })
+}
+
+export function transcriptFromHistory(detail: HistoryDetail): ChatTranscript {
+  return {
+    ...createTranscript(),
+    cwd: detail.cwd,
+    model: detail.profile.model,
+    items: transcriptItemsFromHistory(detail.messages),
+    usage: {
+      totalCostUsd: detail.total_cost_usd,
+      inputTokens: null,
+      outputTokens: null,
+    },
   }
 }
 

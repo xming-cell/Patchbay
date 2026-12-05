@@ -38,6 +38,10 @@ const session = {
   total_cost_usd: 0,
   model: 'claude-sonnet-4-5',
   effort: 'high',
+  history_id: null,
+  resumed: false,
+  profile_name: null,
+  profile_snapshot: null,
 }
 
 const selection = {
@@ -51,6 +55,7 @@ describe('chat store', () => {
   beforeEach(() => {
     setLocalToken('test-token')
     setActivePinia(createPinia())
+    window.sessionStorage.clear()
   })
 
   afterEach(() => {
@@ -260,5 +265,119 @@ describe('chat store', () => {
     expect(store.transcript.items[1]).toMatchObject({ role: 'assistant', text: '半截' })
     expect(store.transcript.lastTurn).toBe('interrupted')
     expect(store.canRetry).toBe(false)
+  })
+
+  it('records the active chat and restores it after a refresh', async () => {
+    const active = {
+      ...session,
+      history_id: 'h1',
+      resumed: false,
+      profile_name: '主配置',
+      profile_snapshot: null,
+    }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/api/chat/sessions' && init?.method === 'POST') {
+          return jsonResponse(active)
+        }
+        if (url === '/api/chat/sessions/s1' && (init?.method ?? 'GET') === 'GET') {
+          return jsonResponse(active)
+        }
+        if (url === '/api/history/h1') {
+          return jsonResponse({
+  id: 'h1',
+  title: 'Fix login',
+  created_at: '2026-11-28T10:00:00Z',
+  updated_at: '2026-11-28T10:05:00Z',
+  tool_id: 'claude_code',
+  profile_id: 'p1',
+  profile: {
+    name: '主配置',
+    base_url: 'https://api.example.com',
+    model: 'claude-sonnet-4-5',
+    effort: 'high',
+  },
+  cwd: '/home/dev/project',
+  status: 'closed',
+  archived: false,
+  cli_version: '2.1.332',
+  total_cost_usd: 0.02,
+  message_count: 2,
+  resumable: true,
+  cli_session_id: 'cli-1',
+  messages: [
+    { kind: 'user', text: 'hello', tool_name: null, tool_input: null, tool_result: null, tool_is_error: false, tool_use_id: null },
+    { kind: 'assistant', text: 'hi', tool_name: null, tool_input: null, tool_result: null, tool_is_error: false, tool_use_id: null },
+  ],
+  turn_count: 1,
+})
+        }
+        return sseResponse([
+          frame({ type: 'assistant_delta', seq: 1, text: 'first' }),
+          frame({ type: 'turn_end', seq: 2, reason: 'completed' }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    await store.send('hello', selection)
+    const raw = window.sessionStorage.getItem('patchbay.active-chat')
+    expect(raw).not.toBeNull()
+    expect(JSON.parse(raw ?? '{}')).toEqual({ sessionId: 's1', historyId: 'h1' })
+
+    setActivePinia(createPinia())
+    const restored = useChatStore()
+    expect(await restored.restoreActive()).toBe(true)
+    expect(restored.transcript.sessionId).toBe('s1')
+    expect(restored.historyId).toBe('h1')
+    expect(restored.resumedFrom).toBeNull()
+    expect(restored.transcript.items[0]).toMatchObject({ role: 'user', text: 'hello' })
+    expect(restored.transcript.usage.totalCostUsd).toBe(0.02)
+  })
+
+  it('forgets the active chat when the backend lost the session', async () => {
+    window.sessionStorage.setItem(
+      'patchbay.active-chat',
+      JSON.stringify({ sessionId: 's1', historyId: 'h1' }),
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => jsonResponse({ code: 'chat_session_not_found', message: 'missing' }, 404)),
+    )
+
+    const store = useChatStore()
+    expect(await store.restoreActive()).toBe(false)
+    expect(window.sessionStorage.getItem('patchbay.active-chat')).toBeNull()
+    expect(store.transcript.sessionId).toBeNull()
+  })
+
+  it('clears the active chat when starting a new conversation', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const url = String(input)
+        if (url === '/api/chat/sessions' && init?.method === 'POST') {
+          return jsonResponse({ ...session, history_id: 'h1' })
+        }
+        if (url === '/api/chat/sessions/s1' && init?.method === 'DELETE') {
+          return jsonResponse({ ok: true })
+        }
+        return sseResponse([
+          frame({ type: 'assistant_delta', seq: 1, text: 'ok' }),
+          frame({ type: 'turn_end', seq: 2, reason: 'completed' }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    await store.send('hello', selection)
+    expect(window.sessionStorage.getItem('patchbay.active-chat')).not.toBeNull()
+
+    await store.newConversation()
+    expect(window.sessionStorage.getItem('patchbay.active-chat')).toBeNull()
+    expect(store.historyId).toBeNull()
+    expect(store.transcript.sessionId).toBeNull()
   })
 })

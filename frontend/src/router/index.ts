@@ -2,6 +2,7 @@ import { createRouter, createWebHistory } from 'vue-router'
 
 import AiView from '../views/AiView.vue'
 import EnvView from '../views/EnvView.vue'
+import HistoryView from '../views/HistoryView.vue'
 import StyleGuideView from '../views/StyleGuideView.vue'
 
 const router = createRouter({
@@ -15,6 +16,11 @@ const router = createRouter({
       path: '/ai',
       name: 'ai',
       component: AiView,
+    },
+    {
+      path: '/history',
+      name: 'history',
+      component: HistoryView,
     },
     {
       path: '/env',

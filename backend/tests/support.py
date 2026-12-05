@@ -23,6 +23,7 @@ from app.repositories.windows_env import RawEnvVar
 from app.schemas.env import EnvScopeName
 from app.schemas.profile import AuthKind, EffortLevel, ModelMap, Profile
 from app.services.chat import ChatClient, ChatService
+from app.services.history import HistoryService
 from app.services.registry import RegistryService
 from app.services.resolver import ResolverService
 
@@ -140,6 +141,7 @@ class ChatScene:
     work: Path
     paths: AppPaths
     profile: Profile
+    history: HistoryService | None = None
 
 
 def scripted_chat(
@@ -153,6 +155,7 @@ def scripted_chat(
     max_open_sessions: int = 3,
     idle_timeout_seconds: float = 600.0,
     sweep_interval_seconds: float = 30.0,
+    with_history: bool = False,
 ) -> ChatScene:
     work = tmp_path / "work"
     work.mkdir(exist_ok=True)
@@ -167,16 +170,25 @@ def scripted_chat(
         records.append(client)
         return client
 
+    history = HistoryService(paths.history_db_file) if with_history else None
     service = ChatService(
         paths,
         cast(RegistryService, FakeRegistry(profile)),
         ResolverService(paths),
         factory,
+        history=history,
         max_open_sessions=max_open_sessions,
         idle_timeout_seconds=idle_timeout_seconds,
         sweep_interval_seconds=sweep_interval_seconds,
     )
-    return ChatScene(service=service, records=records, work=work, paths=paths, profile=profile)
+    return ChatScene(
+        service=service,
+        records=records,
+        work=work,
+        paths=paths,
+        profile=profile,
+        history=history,
+    )
 
 
 def init_message(session_id: str = "sess-1") -> SystemMessage:

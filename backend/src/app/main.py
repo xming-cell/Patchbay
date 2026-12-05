@@ -15,6 +15,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import chat as chat_api
 from app.api import doctor as doctor_api
 from app.api import env as env_api
+from app.api import history as history_api
 from app.api import profiles as profiles_api
 from app.api import workspaces as workspaces_api
 from app.api.health import router as health_router
@@ -28,6 +29,7 @@ from app.core.local_auth import (
 )
 from app.core.paths import resolve_app_paths
 from app.services.chat import ChatService
+from app.services.history import HistoryService
 from app.services.registry import RegistryService
 from app.services.resolver import ResolverService
 from app.services.workspace_browser import WorkspaceBrowser
@@ -52,7 +54,14 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     paths.ensure()
     info = new_runtime_info(port=_runtime_port())
     write_runtime(paths, info)
-    chat = ChatService(paths, RegistryService(paths), ResolverService(paths))
+    history = HistoryService(paths.history_db_file)
+    chat = ChatService(
+        paths,
+        RegistryService(paths),
+        ResolverService(paths),
+        history=history,
+    )
+    _app.state.history_service = history
     _app.state.chat_service = chat
     _app.state.workspace_browser = WorkspaceBrowser()
     chat.start_reaper()
@@ -77,6 +86,7 @@ def create_app() -> FastAPI:
     app.include_router(health_router)
     app.include_router(profiles_api.router)
     app.include_router(chat_api.router)
+    app.include_router(history_api.router)
     app.include_router(workspaces_api.router)
     app.include_router(doctor_api.router)
     app.include_router(env_api.router)

@@ -20,6 +20,7 @@ import time
 from collections.abc import AsyncIterator, Callable
 from contextlib import suppress
 from dataclasses import dataclass, field
+from importlib import import_module
 from pathlib import Path
 from typing import Protocol, cast
 from uuid import uuid4
@@ -38,6 +39,7 @@ from app.schemas.chat import (
     TurnEnd,
     TurnResult,
 )
+from app.schemas.history import HistoryProfileSnapshot, HistoryStatus
 from app.schemas.profile import EffortLevel, Profile
 from app.services.chat_events import Normalized, normalize
 from app.services.chat_guard import GuardPolicy, build_hook_matcher
@@ -47,6 +49,7 @@ from app.services.chat_process import (
     ProcessGuardError,
     idle_prompt,
 )
+from app.services.history import HistoryService
 from app.services.registry import RegistryService
 from app.services.resolver import ResolverService
 
@@ -55,6 +58,15 @@ logger = logging.getLogger(__name__)
 MAX_OPEN_SESSIONS = 3
 DEFAULT_IDLE_TIMEOUT_SECONDS = 600.0
 DEFAULT_SWEEP_INTERVAL_SECONDS = 30.0
+
+
+def _bundled_cli_version() -> str:
+    module = import_module("claude_agent_sdk._cli_version")
+    value = getattr(module, "__cli_version__", None)
+    return str(value) if value else "unknown"
+
+
+CLI_VERSION = _bundled_cli_version()
 
 
 class ChatClient(Protocol):
@@ -109,6 +121,10 @@ class ChatSession:
     interrupted: bool = False
     connected: bool = True
     last_activity: float = field(default_factory=time.monotonic)
+    history_id: str | None = None
+    turn_index: int = 0
+    resumed: bool = False
+    profile_snapshot: HistoryProfileSnapshot | None = None
 
     def info(self) -> ChatSessionInfo:
         return ChatSessionInfo(
@@ -120,6 +136,10 @@ class ChatSession:
             total_cost_usd=self.total_cost_usd,
             model=self.model,
             effort=self.effort,
+            history_id=self.history_id,
+            resumed=self.resumed,
+            profile_name=self.profile_snapshot.name if self.profile_snapshot else None,
+            profile_snapshot=self.profile_snapshot,
         )
 
 
@@ -134,9 +154,22 @@ class ChatTurn:
     def __init__(self, session: ChatSession, service: ChatService) -> None:
         self._session = session
         self._service = service
+        self._events: list[ChatEvent] = []
+        self._recorded = False
 
     def __aiter__(self) -> AsyncIterator[ChatEvent]:
         return self._iterate()
+
+    def _emit(self, session: ChatSession, event: ChatEvent) -> ChatEvent:
+        stamped = self._stamp(session, event)
+        self._events.append(stamped)
+        return stamped
+
+    async def _finish(self, session: ChatSession, reason: str) -> None:
+        if self._recorded:
+            return
+        self._recorded = True
+        await self._service._record_turn(session, self._events, reason)
 
     async def _iterate(self) -> AsyncIterator[ChatEvent]:
         session = self._session
@@ -152,66 +185,77 @@ class ChatTurn:
                 if session.state is SessionState.CLOSED:
                     break
                 batch = normalize(raw)
-                self._validate_session(session, batch)
+                captured = self._validate_session(session, batch)
+                if captured:
+                    await self._service._remember_cli_session(session)
                 for event in batch.events:
                     if isinstance(event, TurnResult):
                         saw_result = True
                         result_error = event.is_error
-                    yield self._stamp(session, event)
+                    yield self._emit(session, event)
                 if batch.total_cost_usd is not None:
                     session.total_cost_usd += float(batch.total_cost_usd)
                 if batch.turn_finished:
                     finished = True
                     break
             if finished:
+                reason = self._reason(session, saw_result, result_error)
+                await self._finish(session, reason)
                 end_sent = True
-                yield self._stamp(
-                    session, TurnEnd(reason=self._reason(session, saw_result, result_error))
-                )
+                yield self._emit(session, TurnEnd(reason=reason))
             elif self._interrupted(session):
-                yield self._stamp(session, self._synthetic_result(session))
+                yield self._emit(session, self._synthetic_result(session))
+                await self._finish(session, "interrupted")
                 end_sent = True
-                yield self._stamp(session, TurnEnd(reason="interrupted"))
+                yield self._emit(session, TurnEnd(reason="interrupted"))
             else:
-                yield self._stamp(
+                yield self._emit(
                     session,
                     ChatError(
                         code="chat_result_missing",
                         message="Claude 响应流在 result 之前结束",
                     ),
                 )
+                await self._finish(session, "failed")
                 end_sent = True
-                yield self._stamp(session, TurnEnd(reason="failed"))
+                yield self._emit(session, TurnEnd(reason="failed"))
         except AppError as exc:
             if self._interrupted(session):
-                yield self._stamp(session, self._synthetic_result(session))
+                yield self._emit(session, self._synthetic_result(session))
+                await self._finish(session, "interrupted")
                 end_sent = True
-                yield self._stamp(session, TurnEnd(reason="interrupted"))
+                yield self._emit(session, TurnEnd(reason="interrupted"))
             else:
-                yield self._stamp(session, ChatError(code=exc.code, message=exc.message))
+                yield self._emit(session, ChatError(code=exc.code, message=exc.message))
+                await self._finish(session, "failed")
                 end_sent = True
-                yield self._stamp(session, TurnEnd(reason="failed"))
+                yield self._emit(session, TurnEnd(reason="failed"))
         except (asyncio.CancelledError, GeneratorExit):
             abandoned = True
             raise
         except Exception:
             logger.exception("会话 %s 的轮内异常", session.session_id)
             if self._interrupted(session):
-                yield self._stamp(session, self._synthetic_result(session))
+                yield self._emit(session, self._synthetic_result(session))
+                await self._finish(session, "interrupted")
                 end_sent = True
-                yield self._stamp(session, TurnEnd(reason="interrupted"))
+                yield self._emit(session, TurnEnd(reason="interrupted"))
             else:
-                yield self._stamp(
+                yield self._emit(
                     session,
                     ChatError(code="chat_internal", message="会话处理失败,请查看后端日志"),
                 )
+                await self._finish(session, "failed")
                 end_sent = True
-                yield self._stamp(session, TurnEnd(reason="failed"))
+                yield self._emit(session, TurnEnd(reason="failed"))
         finally:
             session.last_activity = time.monotonic()
             session.interrupted = False
             if session.lock.locked():
                 session.lock.release()
+            if abandoned:
+                with suppress(Exception):
+                    await asyncio.shield(self._finish(session, "failed"))
             if abandoned and not end_sent:
                 with suppress(Exception):
                     await asyncio.shield(
@@ -243,7 +287,7 @@ class ChatTurn:
         )
 
     @staticmethod
-    def _validate_session(session: ChatSession, batch: Normalized) -> None:
+    def _validate_session(session: ChatSession, batch: Normalized) -> bool:
         if batch.turn_finished and batch.session_id is None:
             raise AppError(
                 "chat_session_mismatch",
@@ -251,10 +295,10 @@ class ChatTurn:
                 status_code=502,
             )
         if batch.session_id is None:
-            return
+            return False
         if session.cli_session_id is None:
             session.cli_session_id = batch.session_id
-            return
+            return True
         if batch.session_id != session.cli_session_id:
             raise AppError(
                 "chat_session_mismatch",
@@ -264,6 +308,7 @@ class ChatTurn:
                 ),
                 status_code=502,
             )
+        return False
 
     @staticmethod
     def _stamp(session: ChatSession, event: ChatEvent) -> ChatEvent:
@@ -281,6 +326,7 @@ class ChatService:
         resolver: ResolverService,
         client_factory: ClientFactory | None = None,
         *,
+        history: HistoryService | None = None,
         max_open_sessions: int = MAX_OPEN_SESSIONS,
         idle_timeout_seconds: float = DEFAULT_IDLE_TIMEOUT_SECONDS,
         sweep_interval_seconds: float = DEFAULT_SWEEP_INTERVAL_SECONDS,
@@ -293,6 +339,8 @@ class ChatService:
         )
         self._sessions: dict[str, ChatSession] = {}
         self._pending_opens = 0
+        self._history = history
+        self._opening_history: set[str] = set()
         self._max_open_sessions = max_open_sessions
         self._idle_timeout_seconds = idle_timeout_seconds
         self._sweep_interval_seconds = sweep_interval_seconds
@@ -342,9 +390,133 @@ class ChatService:
                 effort=effort,
             )
             self._sessions[session.session_id] = session
+            await self._start_history(profile, session, cwd_path)
             return session.info()
         finally:
             self._pending_opens -= 1
+
+    async def open_history(self, history_id: str) -> ChatSessionInfo:
+        """Resume a stored conversation with its original Profile snapshot."""
+        if self._history is None:
+            raise AppError(
+                "history_unavailable",
+                "历史数据库不可用,只能查看历史",
+                status_code=503,
+            )
+        if self._open_count() >= self._max_open_sessions:
+            raise AppError(
+                "chat_capacity",
+                f"同时打开的会话最多 {self._max_open_sessions} 个,请先关闭一个",
+                status_code=429,
+            )
+        if history_id in self._opening_history or self.history_is_active(history_id):
+            raise AppError("chat_busy", "这个历史对话已经打开", status_code=409)
+        self._pending_opens += 1
+        self._opening_history.add(history_id)
+        try:
+            detail = await self._history.get(history_id)
+            if detail.cli_session_id is None:
+                raise AppError(
+                    "history_readonly",
+                    "这个对话没有可恢复的 Claude session,只能查看",
+                    status_code=409,
+                )
+            try:
+                profile = self._registry.get_profile(detail.profile_id)
+            except AppError as exc:
+                raise AppError(
+                    "history_readonly",
+                    f"原 Profile 不可用,只能查看: {exc.message}",
+                    status_code=409,
+                ) from exc
+            try:
+                cwd_path = await anyio.to_thread.run_sync(_resolve_cwd, detail.cwd)
+            except AppError as exc:
+                raise AppError(
+                    "history_readonly",
+                    f"原工作目录不可用,只能查看: {exc.message}",
+                    status_code=409,
+                ) from exc
+            resume_profile = profile.model_copy(update={"base_url": detail.profile.base_url})
+            try:
+                session = await self._spawn(
+                    resume_profile,
+                    cwd_path,
+                    detail.cli_session_id,
+                    model=detail.profile.model,
+                    effort=detail.profile.effort,
+                    history_id=history_id,
+                    resumed=True,
+                    profile_snapshot=detail.profile,
+                )
+            except AppError as exc:
+                if exc.code in {"no_credentials", "profile_not_found"}:
+                    raise AppError(
+                        "history_readonly",
+                        f"原配置不可用,只能查看: {exc.message}",
+                        status_code=409,
+                    ) from exc
+                raise
+            session.turn_index = detail.turn_count
+            self._sessions[session.session_id] = session
+            await self._history.mark_active(history_id)
+            if detail.archived:
+                await self._history.archive(history_id, archived=False)
+            return session.info()
+        finally:
+            self._opening_history.discard(history_id)
+            self._pending_opens -= 1
+
+    async def _start_history(self, profile: Profile, session: ChatSession, cwd: Path) -> None:
+        if self._history is None:
+            return
+        snapshot = HistoryProfileSnapshot(
+            name=profile.name,
+            base_url=profile.base_url,
+            model=session.model,
+            effort=session.effort,
+        )
+        history_id = await self._history.create_conversation(
+            profile,
+            cwd=str(cwd),
+            cli_version=CLI_VERSION,
+            model=session.model,
+            effort=session.effort,
+        )
+        session.history_id = history_id
+        session.profile_snapshot = snapshot
+
+    def history_is_active(self, history_id: str) -> bool:
+        return any(
+            session.history_id == history_id and session.state is not SessionState.CLOSED
+            for session in self._sessions.values()
+        )
+
+    async def _remember_cli_session(self, session: ChatSession) -> None:
+        if self._history is None or session.history_id is None:
+            return
+        if session.cli_session_id is None:
+            return
+        try:
+            await self._history.set_cli_session_id(session.history_id, session.cli_session_id)
+        except Exception:
+            logger.exception("保存历史 %s 的 session_id 失败", session.history_id)
+
+    async def _record_turn(
+        self, session: ChatSession, events: list[ChatEvent], reason: str
+    ) -> None:
+        del reason
+        if self._history is None or session.history_id is None:
+            return
+        try:
+            await self._history.record_turn(
+                session.history_id,
+                session.turn_index,
+                events,
+                total_cost_usd=session.total_cost_usd,
+            )
+        except Exception:
+            logger.exception("保存历史 %s 的回合失败", session.history_id)
 
     async def send(self, session_id: str, text: str) -> ChatTurn:
         session = self._require(session_id)
@@ -359,6 +531,10 @@ class ChatService:
                 raise AppError("chat_closed", "会话已关闭,不能继续发送", status_code=409)
             if session.state is SessionState.IDLE:
                 await self._reconnect(session)
+            turn_index = session.turn_index + 1
+            if self._history is not None and session.history_id is not None:
+                await self._history.record_user(session.history_id, turn_index, text)
+            session.turn_index = turn_index
             session.interrupted = False
             session.last_activity = time.monotonic()
             await session.client.query(text)
@@ -393,6 +569,14 @@ class ChatService:
         event = cast(SessionClosed, ChatTurn._stamp(session, SessionClosed(reason=reason)))
         session.closed_event = event
         await self._disconnect(session)
+        if self._history is not None and session.history_id is not None:
+            status: HistoryStatus = (
+                "interrupted" if reason in {"disconnected", "shutdown"} else "closed"
+            )
+            try:
+                await self._history.finish(session.history_id, status)
+            except Exception:
+                logger.exception("更新历史 %s 的状态失败", session.history_id)
         return event
 
     async def close_all(self, reason: str = "shutdown") -> None:
@@ -468,6 +652,8 @@ class ChatService:
             )
         try:
             profile = self._registry.get_profile(session.profile_id)
+            if session.profile_snapshot is not None:
+                profile = profile.model_copy(update={"base_url": session.profile_snapshot.base_url})
             environment = self._resolver.build_environment(
                 profile,
                 model=session.model,
@@ -515,6 +701,9 @@ class ChatService:
         *,
         model: str | None = None,
         effort: EffortLevel | None = None,
+        history_id: str | None = None,
+        resumed: bool = False,
+        profile_snapshot: HistoryProfileSnapshot | None = None,
     ) -> ChatSession:
         environment = self._resolver.build_environment(profile, model=model, effort=effort)
         effective_model = model if model is not None else profile.model_map.main
@@ -533,6 +722,9 @@ class ChatService:
             cli_session_id=cli_session_id,
             model=effective_model,
             effort=effective_effort,
+            history_id=history_id,
+            resumed=resumed,
+            profile_snapshot=profile_snapshot,
         )
         try:
             await self._connect(client, resuming=cli_session_id is not None)

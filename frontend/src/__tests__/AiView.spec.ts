@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPinia, setActivePinia } from 'pinia'
 import { nextTick } from 'vue'
 import { flushPromises, mount } from '@vue/test-utils'
+import { createMemoryHistory, createRouter } from 'vue-router'
 
 import AiView from '../views/AiView.vue'
 import { setLocalToken, type Profile } from '../api/profiles'
@@ -70,12 +71,22 @@ function installFetch(configured: boolean): string[] {
 function mountView() {
   const pinia = createPinia()
   setActivePinia(pinia)
-  return mount(AiView, { global: { plugins: [pinia] } })
+  const router = createRouter({
+    history: createMemoryHistory(),
+    routes: [
+      { path: '/ai', component: AiView },
+      { path: '/history', component: { template: '<div>history</div>' } },
+      { path: '/:pathMatch(.*)*', redirect: '/ai' },
+    ],
+  })
+  void router.push('/ai')
+  return mount(AiView, { global: { plugins: [pinia, router] } })
 }
 
 describe('AiView', () => {
   beforeEach(() => {
     setLocalToken('test-token')
+    window.sessionStorage.clear()
   })
 
   afterEach(() => {
@@ -178,5 +189,80 @@ describe('AiView', () => {
     expect(wrapper.text()).toContain('选择工作区')
     expect(wrapper.text()).toContain('project')
     expect(calls.some((url) => url.startsWith('/api/workspaces'))).toBe(true)
+  })
+
+  it('restores a resumed conversation and shows the original profile snapshot', async () => {
+    window.sessionStorage.setItem(
+      'patchbay.active-chat',
+      JSON.stringify({ sessionId: 's1', historyId: 'h1' }),
+    )
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url === '/api/chat/sessions/s1') {
+          return makeResponse({
+            session_id: 's1',
+            profile_id: 'p1',
+            cwd: '/home/dev/project',
+            state: 'open',
+            cli_session_id: 'cli-1',
+            total_cost_usd: 0.02,
+            model: 'claude-sonnet-4-5',
+            effort: 'high',
+            history_id: 'h1',
+            resumed: true,
+            profile_name: '主配置',
+            profile_snapshot: {
+              name: '主配置',
+              base_url: 'https://api.example.com',
+              model: 'claude-sonnet-4-5',
+              effort: 'high',
+            },
+          })
+        }
+        if (url === '/api/history/h1') {
+          return makeResponse({
+  id: 'h1',
+  title: 'Fix login',
+  created_at: '2026-11-28T10:00:00Z',
+  updated_at: '2026-11-28T10:05:00Z',
+  tool_id: 'claude_code',
+  profile_id: 'p1',
+  profile: {
+    name: '主配置',
+    base_url: 'https://api.example.com',
+    model: 'claude-sonnet-4-5',
+    effort: 'high',
+  },
+  cwd: '/home/dev/project',
+  status: 'closed',
+  archived: false,
+  cli_version: '2.1.332',
+  total_cost_usd: 0.02,
+  message_count: 2,
+  resumable: true,
+  cli_session_id: 'cli-1',
+  messages: [
+    { kind: 'user', text: 'hello', tool_name: null, tool_input: null, tool_result: null, tool_is_error: false, tool_use_id: null },
+    { kind: 'assistant', text: 'hi', tool_name: null, tool_input: null, tool_result: null, tool_is_error: false, tool_use_id: null },
+  ],
+  turn_count: 1,
+})
+        }
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+    await vi.waitFor(() => expect(wrapper.text()).toContain('已恢复'))
+
+    expect(wrapper.text()).toContain('2026-11-28 的会话')
+    expect(wrapper.text()).toContain('原配置：主配置')
+    expect(wrapper.text()).toContain('claude-sonnet-4-5')
+    expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
   })
 })

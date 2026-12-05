@@ -1,9 +1,11 @@
 import { ApiError } from './client'
+import type { HistoryProfileSnapshot } from './history'
 import { authHeaders, type EffortLevel } from './profiles'
 
 export interface OpenChatSessionPayload {
-  profile_id: string
-  cwd: string
+  profile_id?: string | null
+  cwd?: string | null
+  history_id?: string | null
   model?: string | null
   effort?: EffortLevel | null
 }
@@ -17,6 +19,10 @@ export interface ChatSessionInfo {
   total_cost_usd: number
   model: string | null
   effort: EffortLevel | null
+  history_id: string | null
+  resumed: boolean
+  profile_name: string | null
+  profile_snapshot: HistoryProfileSnapshot | null
 }
 
 interface BaseEvent {
@@ -122,6 +128,29 @@ export async function openChatSession(
       reason instanceof Error ? reason.message : '无法连接本地服务',
       0,
     )
+  }
+  if (!response.ok) {
+    throw await responseError(response)
+  }
+  return (await response.json()) as ChatSessionInfo
+}
+
+export async function getChatSession(sessionId: string): Promise<ChatSessionInfo | null> {
+  let response: Response
+  try {
+    response = await fetch('/api/chat/sessions/' + encodeURIComponent(sessionId), {
+      method: 'GET',
+      headers: authHeaders(false),
+    })
+  } catch (reason) {
+    throw new ApiError(
+      'network_error',
+      reason instanceof Error ? reason.message : '无法连接本地服务',
+      0,
+    )
+  }
+  if (response.status === 404) {
+    return null
   }
   if (!response.ok) {
     throw await responseError(response)

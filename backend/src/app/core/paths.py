@@ -51,6 +51,14 @@ class AppPaths:
     def doctor_dir(self) -> Path:
         return self.root / "doctor"
 
+    @property
+    def history_dir(self) -> Path:
+        return self.root / "history"
+
+    @property
+    def history_db_file(self) -> Path:
+        return self.history_dir / "history.db"
+
     def ensure(self) -> None:
         for directory in (
             self.root,
@@ -59,6 +67,7 @@ class AppPaths:
             self.secrets_dir,
             self.logs_dir,
             self.doctor_dir,
+            self.history_dir,
         ):
             directory.mkdir(parents=True, exist_ok=True)
 

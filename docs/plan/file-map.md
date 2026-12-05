@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 9 张卡、227 行。
+> 覆盖 10 张卡、262 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -20,6 +20,7 @@
 | PROGRESS.md | 007 | 修改 | 当前状态与未决问题 |
 | PROGRESS.md | 008 | 修改 | 008 当前状态、未决问题、下一步 |
 | PROGRESS.md | 009 | 修改 | 改写为 009 当前状态 |
+| PROGRESS.md | 010 | 改 | 改写为 010 当前状态、未决问题、下一步 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
@@ -28,9 +29,11 @@
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |
 | backend/src/app/api/chat.py | 008 | 新建 | 会话 open / send(SSE) / interrupt / close / 查询路由 |
 | backend/src/app/api/chat.py | 009 | 修改 | `open` 传 model / effort；仅 `turn_end` 前断流才关会话 |
+| backend/src/app/api/chat.py | 010 | 改 | 透传 `history_id`，归档前检查活动会话 |
 | backend/src/app/api/doctor.py | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |
 | backend/src/app/api/env.py | 005 | 新建 | `GET /api/env`、`GET /api/env/variable`、`GET /api/env/export`、`POST /api/env/open-editor` |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
+| backend/src/app/api/history.py | 010 | 新建 | `/api/history` 列表、详情、归档、取消归档；Bearer 校验 |
 | backend/src/app/api/profiles.py | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
 | backend/src/app/api/workspaces.py | 009 | 新建 | 工作区目录浏览的 HTTP 入口 |
 | backend/src/app/core/config.py | 001 | 新建 | 应用配置读取 |
@@ -38,30 +41,37 @@
 | backend/src/app/core/errors.py | 004 | 新建 | `AppError` + 全局 handler（rules/backend 要求的第一次建） |
 | backend/src/app/core/local_auth.py | 004 | 新建 | `runtime.json` 写 token/端口、单实例、Bearer 校验依赖（ADR-021） |
 | backend/src/app/core/paths.py | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
+| backend/src/app/core/paths.py | 010 | 改 | 增加 `history_dir` 与 `history_db`，并在 `ensure()` 建目录 |
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
 | backend/src/app/main.py | 005 | 修改 | 注册 env 路由 |
 | backend/src/app/main.py | 007 | 修改 | lifespan 关闭所有 chat 会话 |
 | backend/src/app/main.py | 008 | 修改 | 挂 chat 路由，lifespan 启动/停止回收任务 |
 | backend/src/app/main.py | 009 | 修改 | 注册 workspaces router |
+| backend/src/app/main.py | 010 | 改 | 启动时构造 HistoryService、标记遗留 active、注入 ChatService 与 app.state |
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
+| backend/src/app/repositories/history.py | 010 | 新建 | SQLite 建表/迁移/备份/损坏检测；conversation 与 message 的读写 |
 | backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |
 | backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |
 | backend/src/app/schemas/chat.py | 008 | 修改 | 新增 `turn_end`、`idle` 状态与请求/响应模型 |
 | backend/src/app/schemas/chat.py | 009 | 修改 | `OpenChatSessionRequest` 与会话信息增加 model / effort |
+| backend/src/app/schemas/chat.py | 010 | 改 | `ChatSessionInfo`/open 请求增加 `history_id`，恢复错误码扩展 |
 | backend/src/app/schemas/env.py | 005 | 新建 | EnvScope / EnvVariable / PathEntry / 导出 / open-editor 的 Pydantic 模型 |
+| backend/src/app/schemas/history.py | 010 | 新建 | 历史列表/详情/消息/归档响应的 Pydantic 模型 |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
 | backend/src/app/schemas/workspace.py | 009 | 新建 | 目录、父级、快捷入口的响应模型 |
 | backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
 | backend/src/app/services/chat.py | 007 | 新建 | ChatService：会话打开/发送/关闭、每会话 client 与锁 |
 | backend/src/app/services/chat.py | 008 | 修改 | interrupt、resume、空闲回收、容量与断开清理 |
 | backend/src/app/services/chat.py | 009 | 修改 | 保存 model / effort；已发 `turn_end` 的断流不再判 abandoned |
+| backend/src/app/services/chat.py | 010 | 改 | 打开时建历史、发送时落用户消息、turn_end 落助手/工具、恢复用快照、暴露历史关联 |
 | backend/src/app/services/chat_events.py | 007 | 新建 | SDK 消息到 ChatEvent 的归一 |
 | backend/src/app/services/chat_guard.py | 007 | 新建 | 保护路径、Bash 命令判定、PreToolUse hook、disallowed_tools |
 | backend/src/app/services/chat_process.py | 007 | 新建 | Windows Job Object 与 POSIX 进程组兜底 |
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |
 | backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |
+| backend/src/app/services/history.py | 010 | 新建 | 历史业务规则：快照、归档、状态迁移、只读降级、回放数据组装 |
 | backend/src/app/services/registry.py | 004 | 新建 | Profile CRUD、默认唯一、按 `source_id` 去重、删除级联清 secret |
 | backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |
 | backend/src/app/services/resolver.py | 007 | 修改 | 继承环境改为白名单 |
@@ -70,11 +80,13 @@
 | backend/tests/support.py | 005 | 新建 | 两个测试文件共用的 FakeEnvSource（可注入读失败 / 拉起失败） |
 | backend/tests/support.py | 008 | 修改 | 抽出可复用的 fake registry / client / 消息构造器 |
 | backend/tests/support.py | 009 | 修改 | 测试 Profile 可配置 model_map，供覆盖用例使用 |
+| backend/tests/support.py | 010 | 改 | 增加历史场景开关，注入真实 HistoryService |
 | backend/tests/test_cc_switch_import.py | 004 | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |
 | backend/tests/test_chat_api.py | 008 | 新建 | SSE 帧、HTTP 状态、鉴权与校验 |
 | backend/tests/test_chat_api.py | 009 | 修改 | 覆盖 open 请求的 model / effort 与错误码 |
 | backend/tests/test_chat_events.py | 007 | 新建 | 事件序列与字段归一 |
 | backend/tests/test_chat_guard.py | 007 | 新建 | 保护路径/Bash 判定/hook 拒绝 |
+| backend/tests/test_chat_history.py | 010 | 新建 | 聊天写入历史、恢复快照、失败只读、追加同一条记录 |
 | backend/tests/test_chat_process.py | 007 | 新建 | Job Object 真实 spawn（Windows）与进程组兜底 |
 | backend/tests/test_chat_service.py | 007 | 新建 | 会话生命周期、并发、关闭、成本透出 |
 | backend/tests/test_chat_service.py | 008 | 修改 | interrupt、resume、回收、容量、断开与错误归一 |
@@ -84,6 +96,9 @@
 | backend/tests/test_env_api.py | 005 | 新建 | 真实路由的鉴权、响应形状、错误体、依赖注入假 source |
 | backend/tests/test_env_vars.py | 005 | 新建 | 假 env source 测打码 / PATH / 导出 / reveal / open-editor 回退 |
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |
+| backend/tests/test_history_api.py | 010 | 新建 | 列表过滤、详情、404、401、归档 409 |
+| backend/tests/test_history_repository.py | 010 | 新建 | 建表、迁移、备份、损坏、幂等归档 |
+| backend/tests/test_history_service.py | 010 | 新建 | 快照、用户消息即时落盘、turn_end 合并、遗留状态 |
 | backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
 | backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例、错误体形状、T11 只读来源 SHA256 回归 |
 | backend/tests/test_registry.py | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |
@@ -102,6 +117,7 @@
 | docs/plan/decision-log.md | 007 | 修改 | 记录 007 的 env/成本/Job 决策 |
 | docs/plan/decision-log.md | 008 | 修改 | ADR-026：008 的六项拍板与理由 |
 | docs/plan/decision-log.md | 009 | 修改 | 新增 ADR-027（009 五项拍板）与 ADR-028（会话 id / 断流语义） |
+| docs/plan/decision-log.md | 010 | 改 | 增补 ADR-029（归档优先 + 恢复策略） |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
@@ -109,6 +125,7 @@
 | docs/plan/file-map.md | 006 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/file-map.md | 007 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/file-map.md | 008 | 修改 | map.py 合并本卡文件表（自动生成） |
+| docs/plan/file-map.md | 010 | 改 | `map.py` 自动重建文件地图 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
@@ -133,22 +150,28 @@
 | frontend/src/__tests__/AiView.spec.ts | 006 | 新建 | 空态、禁用输入、配置入口 |
 | frontend/src/__tests__/AiView.spec.ts | 007 | 修改 | T10：三列结构与顶栏归属断言 |
 | frontend/src/__tests__/AiView.spec.ts | 009 | 修改 | 新空态、工作区与发送可用性断言 |
+| frontend/src/__tests__/AiView.spec.ts | 010 | 改 | 恢复横幅、刷新回填、后端重启后空白 |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |
 | frontend/src/__tests__/App.spec.ts | 006 | 修改 | 重写 / → /ai 的壳测试 |
 | frontend/src/__tests__/ChatStore.spec.ts | 009 | 新建 | chat store 的会话打开、流式、工具卡、停止、重试、401 与多轮 |
+| frontend/src/__tests__/ChatStore.spec.ts | 010 | 改 | 历史 id 透传、活动会话存取、继续发送 |
 | frontend/src/__tests__/ChatStream.spec.ts | 009 | 新建 | SSE 分帧、CRLF、坏 JSON、401 与提前结束 cancel |
 | frontend/src/__tests__/ComposerBar.spec.ts | 009 | 新建 | 发送键、锁定态与 @ 插入 |
 | frontend/src/__tests__/ConfigDrawer.spec.ts | 006 | 新建 | 抽屉打开 / 关闭、2.2 内容 |
 | frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
 | frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |
+| frontend/src/__tests__/HistoryStore.spec.ts | 010 | 新建 | 筛选、归档幂等、恢复失败状态 |
+| frontend/src/__tests__/HistoryView.spec.ts | 010 | 新建 | 列表/空态/归档/只读降级/继续跳转 |
 | frontend/src/__tests__/MarkdownBody.spec.ts | 009 | 新建 | Markdown 渲染与 XSS 清洗 |
 | frontend/src/__tests__/NavRail.spec.ts | 006 | 新建 | 56 / 200、aria、设置入口 |
 | frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |
 | frontend/src/__tests__/ToolLogo.spec.ts | 006 | 新建 | logo 加载失败回退 monogram |
 | frontend/src/__tests__/WorkspacePicker.spec.ts | 009 | 新建 | 浏览、父级、最近工作区与选择 |
 | frontend/src/api/chat.ts | 009 | 新建 | 会话 HTTP 与 SSE 流解析；提前结束读取时 cancel 响应体 |
+| frontend/src/api/chat.ts | 010 | 改 | open 请求增加 `history_id`，错误归一 |
 | frontend/src/api/client.ts | 001 | 新建 | 统一请求封装与 `ApiError` 归一 |
 | frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |
+| frontend/src/api/history.ts | 010 | 新建 | 历史列表/详情/归档/取消归档的 fetch 封装 |
 | frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
 | frontend/src/api/profiles.ts | 009 | 修改 | 导出 authHeaders，供 chat API 复用 |
 | frontend/src/api/workspaces.ts | 009 | 新建 | 工作区列表请求 |
@@ -168,10 +191,13 @@
 | frontend/src/components/env/EnvVarRow.vue | 005 | 新建 | 一行变量：打码、显示 / 隐藏、复制、PATH chips 与详情 |
 | frontend/src/components/env/EnvVarRow.vue | 006 | 修改 | chip 的 999px 改用 --r-pill |
 | frontend/src/components/env/TutorialDialog.vue | 005 | 新建 | 非 Windows / 打开失败时的教程弹窗 |
+| frontend/src/components/history/HistoryList.vue | 010 | 新建 | 历史行、状态、日期、Profile·模型、继续按钮 |
+| frontend/src/components/history/HistoryReplay.vue | 010 | 新建 | 只读消息流与工具卡片回放 |
 | frontend/src/components/settings/SettingsDrawer.vue | 006 | 新建 | 偏好设置占位抽屉 |
 | frontend/src/components/shell/AppShell.vue | 006 | 新建 | rail + 主内容布局 |
 | frontend/src/components/shell/AppTopbar.vue | 006 | 新建 | AI 顶栏：工具 / Profile / 模型 / 动作 |
 | frontend/src/components/shell/AppTopbar.vue | 009 | 修改 | 显示工作区、启用新建、历史仍禁用 |
+| frontend/src/components/shell/AppTopbar.vue | 010 | 改 | 启用 History 按钮并跳转 `/history` |
 | frontend/src/components/shell/NavRail.vue | 006 | 新建 | 56 / 200 左导航与设置入口 |
 | frontend/src/components/shell/ToolLogo.vue | 006 | 新建 | 工具 logo + 加载失败 monogram 兜底 |
 | frontend/src/components/shell/ToolRail.vue | 006 | 新建 | 200px 工具列，仅 Claude Code |
@@ -185,8 +211,12 @@
 | frontend/src/router/index.ts | 004 | 修改 | 加 `/config` 路由 |
 | frontend/src/router/index.ts | 005 | 修改 | 加 `/env` 路由 |
 | frontend/src/router/index.ts | 006 | 修改 | / → /ai，收编 /env，去掉 /config 页面 |
+| frontend/src/router/index.ts | 010 | 改 | 注册 `/history` 路由 |
 | frontend/src/stores/chat.ts | 009 | 新建 | 会话状态机；用 open 返回的 chat id，`turn_end` 后继续读到 EOF |
+| frontend/src/stores/chat.ts | 010 | 改 | `historyId`、恢复/回填、活动会话持久化、继续发送 |
 | frontend/src/stores/chatEvents.ts | 009 | 新建 | SSE reducer；不把 CLI session id 覆盖 chat id |
+| frontend/src/stores/chatEvents.ts | 010 | 改 | 从历史消息构建 transcript、恢复横幅数据 |
+| frontend/src/stores/history.ts | 010 | 新建 | 历史列表状态、筛选、详情加载、归档动作、恢复入口 |
 | frontend/src/stores/profiles.ts | 004 | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |
 | frontend/src/stores/shell.ts | 006 | 新建 | rail / 配置 / 设置抽屉状态 |
 | frontend/src/stores/workspaces.ts | 009 | 新建 | 当前工作区、目录列表、最近 5 个（localStorage） |
@@ -195,10 +225,12 @@
 | frontend/src/views/AiView.vue | 006 | 新建 | AI 三栏骨架、空态与禁用输入 |
 | frontend/src/views/AiView.vue | 007 | 修改 | T10：顶栏移入对话列，工具列独立成列 |
 | frontend/src/views/AiView.vue | 009 | 修改 | 组装空态、消息区、输入区与弹窗；发送即清空输入框，打开失败时恢复原文 |
+| frontend/src/views/AiView.vue | 010 | 改 | 恢复横幅、刷新自动回填、新对话清理活动 id |
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
 | frontend/src/views/ConfigView.vue | 006 | 修改 | 改成配置抽屉内容，按 frontend-plan 2.2 重排 |
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |
 | frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |
+| frontend/src/views/HistoryView.vue | 010 | 新建 | `/history` 页面：列表 + 只读回放 + 归档切换 |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |
 | frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |
@@ -226,6 +258,8 @@
 | specs/008-sdk-chat-backend-b/spec.md | 008 | 新建 | 本卡范围、DoD 与验收记录 |
 | specs/009-chat-ui/log.md | 009 | 新建 | 本表 |
 | specs/009-chat-ui/spec.md | 009 | 新建 | 本卡需求、边界与验收 |
+| specs/010-history-resume/log.md | 010 | 新建 | 本文件地图与本卡消耗 |
+| specs/010-history-resume/spec.md | 010 | 新建 | 本卡 DoD、范围、边界、不做 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
 | specs/CURRENT | 004 | 修改 | 指向 004 |
 | specs/CURRENT | 005 | 修改 | 指向 005 |
@@ -233,3 +267,4 @@
 | specs/CURRENT | 007 | 修改 | 指向 007 |
 | specs/CURRENT | 008 | 修改 | 指向 008 |
 | specs/CURRENT | 009 | 修改 | 008 → 009 |
+| specs/CURRENT | 010 | 改 | 指向 010 |
