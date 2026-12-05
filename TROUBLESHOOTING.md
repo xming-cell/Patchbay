@@ -33,12 +33,19 @@
 - **解决**：先确认 `http://127.0.0.1:8000/api/health` 可访问，再检查代理配置。
 
 ### Windows 上 `uv sync` 卡在 170MB 的 claude-agent-sdk wheel
-- **现象**：Windows 原生 `uv sync --frozen` 在 `claude_agent_sdk-0.2.189-py3-none-win_amd64.whl`（169.9MiB）停住；files.pythonhosted.org 实测 18–19 KB/s，预计 2.5 小时。
+- **现象**：Windows 原生 `uv sync --frozen` 在 `claude_agent_sdk-0.2.189-py3-none-win_amd64.whl`（169.9MiB）停住；files.pythonhosted.org 实测 18–19 KB/s，预计 2.5 小时。同步被 Ctrl+C 打断后，`uvicorn` 等小包已经装进 venv、这三个大包没有，于是 `uv run uvicorn app.main:app` 能起到 import 阶段才报 `ModuleNotFoundError: No module named 'claude_agent_sdk'`。
 - **原因**：lock 记录的是 files.pythonhosted.org 的绝对 URL；`--default-index` 只影响解析，不改写 lock 里的下载地址，换镜像也没用。
 - **解决**：从镜像（Aliyun `https://mirrors.aliyun.com/pypi/simple`，实测约 2 MB/s）手工下载三个 Windows wheel，用本地 venv 安装，绕过慢源：
-  - `claude_agent_sdk-0.2.189-py3-none-win_amd64.whl`
-  - `cryptography-51.0.0-cp311-abi3-win_amd64.whl`
-  - `pywin32-312-cp312-cp312-win_amd64.whl`
+  - `claude_agent_sdk-0.2.189-py3-none-win_amd64.whl`（169.9 MiB，sha256 `8ac25a2a7499955abb89e5efd7e06489fd3ea71f9b4854dcb719dacf5ddc17c6`）
+    <https://mirrors.aliyun.com/pypi/packages/c9/12/72ddb299f0921e679c521120c290e9b2197a2422fcf1646d97f86583bf4b/claude_agent_sdk-0.2.189-py3-none-win_amd64.whl>
+  - `cryptography-51.0.0-cp311-abi3-win_amd64.whl`（3.79 MiB，sha256 `2ba0ff8bcdc3f3da7440568ae98ebd9ca66047ffc0d9d690b4caf9faa9d8154f`）
+    <https://mirrors.aliyun.com/pypi/packages/d4/2b/8ef9a72f0285316ba55b7d001e678c9974ce052f5c1250c3d3f75fb22190/cryptography-51.0.0-cp311-abi3-win_amd64.whl>
+  - `pywin32-312-cp312-cp312-win_amd64.whl`（6.59 MiB，sha256 `b457f6d628a47e8a7346ce22acb7e1a46a4a78b52e1d17e1af56871bd19a93bc`）
+    <https://mirrors.aliyun.com/pypi/packages/03/d9/77040d3b43df3f3be32ea289433d660d2727f5ba327bc73be835127d9d60/pywin32-312-cp312-cp312-win_amd64.whl>
+  - venv 是 3.13 时，`pywin32` 换 `pywin32-312-cp313-cp313-win_amd64.whl`（lock 里已有该条）；`cryptography` 是 abi3、`claude-agent-sdk` 是 py3-none，不随小版本变。
+  - 2026-12-05 实测：三条直链均 HTTP 200，sha256 与 `backend/uv.lock` 的记录逐位一致。
   命令：`uv pip install --python backend\.venv\Scripts\python.exe --no-index --no-deps <wheel...>`；随后 `uv sync --frozen ... --no-install-package claude-agent-sdk --no-install-package cryptography --no-install-package pywin32`。
-- **注意**：之后 `uv run` 仍会按 lock 重装这三个包；跑验收时设 `UV_NO_SYNC=1`（必要时再设 `UV_OFFLINE=1`）。wheel 缓存放仓库外的 `%TEMP%\patchbay-wheels-009`，不要提交进 git。
+- **注意（装完为何还会重下）**：`uv pip install` 从本地 wheel 装，会把来源写进 `site-packages/<pkg>.dist-info/direct_url.json`（`file:///C:/Users/.../Temp/...whl`），而 `uv.lock` 记的是 registry 源；`uv run` 的隐式同步按来源比对，于是判定这三个包要重装——`uv sync --dry-run` 会打印 `- claude-agent-sdk==0.2.189 (from file:///...)` 和 `+ claude-agent-sdk==0.2.189`，`uv run uvicorn` 就再下一遍 170MB。
+  删掉这三个 `direct_url.json`（或用 `uv pip install --index-url https://mirrors.aliyun.com/pypi/simple <pkg>==<ver>` 让来源变成 registry）后，`uv sync --dry-run` 变成 `Would make no changes`，`uv run` 不再重下，也就不需要 `UV_NO_SYNC=1`。
+  wheel 缓存放仓库外的 `%TEMP%\patchbay-wheels-009`，不要提交进 git。
 - **验证**：`uv pip check` 报 "All installed packages are compatible"；Windows 上 `scripts/check.py` 为 205 passed, 2 skipped（chmod/ACL 平台限制）。
