@@ -14,7 +14,7 @@
 - [x] T2 `cd backend; uv run mypy src`（本机 win32）0 错误，且 `--platform win32` / `--platform linux` / `--platform darwin` 三个目标逐一 0 错误
 - [x] T3 `scripts/check.py` 增加「异平台类型」步骤：Windows 上跑 `mypy --platform linux`，其它平台跑 `mypy --platform win32`；该步失败必须 `[FAIL]` 并以非 0 退出，不能静默跳过
 - [x] T4 行为不变：Windows 上单实例锁仍用 `msvcrt.locking`，其它平台仍用 `fcntl.flock`；`backend/tests/test_launcher.py` 两个锁用例仍绿
-- [ ] T5 push 后 GitHub Actions 的 `ubuntu-latest` / `macos-15-intel` / `windows-latest` 三个 job 全绿
+- [x] T5 push 后 GitHub Actions 的 `ubuntu-latest` / `macos-15-intel` / `windows-latest` 三个 job 全绿
 - [x] T6 `TROUBLESHOOTING.md` 新增一条「CI windows-latest 报 Module has no attribute flock」，含现象 / 原因 / 解决
 - [x] T7 `backend/tests/test_chat_loop.py` 不再依赖宿主默认循环：Windows 上 `asyncio.new_event_loop()` 给的是 Proactor，测试要自己构造 Selector 循环才能验证「被拒」
 
@@ -45,6 +45,8 @@ PROGRESS.md
 
 命令：`uv run python scripts/check.py`
 
+> CI 复核（task012 分支 push，commit `0f22dfd`，run [47534398072](https://github.com/xming-cell/Patchbay/actions/runs/47534398072)）：`windows-latest` success、`ubuntu-latest` success、`macos-15-intel` success。
+>
 > 下面这份是代码改完后的完整输出。之后只在 `log.md` 的文件表补了两行（`specs/CURRENT`、`docs/plan/file-map.md`），重跑仍退出码 0，差异仅 `7 file row(s)` / `319 row(s)` / 测试耗时。
 
 ```text

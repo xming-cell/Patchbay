@@ -4,7 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 012 修 GitHub CI 红（2026-12-05）：四个 run 都只有 `windows-latest` 挂，根因是 `backend/src/app/launcher.py` 的 `import fcntl` 在 win32 mypy 目标下报 `Module has no attribute "flock"`；已改为 `importlib.import_module("fcntl")`，并在 `scripts/check.py` 增加「异平台类型」步骤（异平台 mypy 目标），本机 win32/linux/darwin 三目标全 0 错误。等 push 后三 job 全绿即收卡。
+- 012 修 GitHub CI 红（2026-12-05）：四个 run 都只有 `windows-latest` 挂，根因是 `backend/src/app/launcher.py` 的 `import fcntl` 在 win32 mypy 目标下报 `Module has no attribute "flock"`；已改为 `importlib.import_module("fcntl")`，并在 `scripts/check.py` 增加「异平台类型」步骤（异平台 mypy 目标），本机 win32/linux/darwin 三目标全 0 错误；顺带修掉 `test_chat_loop.py` 依赖宿主默认循环造成的 Windows 假红。已 push task012，run 47534398072 三平台全绿，本卡收口（尚未合入 main）。
 - 011 Windows 便携包已实机收口（2026-12-05）：同源静态托管、端口避让与单实例、浏览器带 token、`/api/app/version` 与 `shutdown`、`scripts/build_win.py`；Windows 11 实机构建出 onedir 440 MiB / zip 202 MiB，跑通解压→双击→开页→退出，并修掉第二个实例弹异常对话框的锁 bug；T7 第 4–6 步已用 API 补测，Doctor 返回 `overall=fail`（见未决问题）。
 - 最后更新：2026-12-05
 
@@ -21,4 +21,4 @@
 - 本地前端 401：直接开 `localhost:5173` 不会自动带 `runtime.json` 的 token；当前需粘贴 token 或用 `?token=`。是否给 Vite dev 注入 token 待定。
 
 ## 下一步
-- 013 首跑向导：把「无 Profile / 无 key」的首跑状态做成引导（识别或导入 Profile、填一个 key、Doctor 绿灯后进对话）。012 号已让位给修 CI。
+- 013 首跑向导（原定 012 让位给修 CI）：把「无 Profile / 无 key」的首跑状态做成引导（识别或导入 Profile、填一个 key、Doctor 绿灯后进对话）。012 号已让位给修 CI。
