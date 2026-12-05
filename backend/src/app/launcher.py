@@ -122,19 +122,20 @@ class InstanceLock:
         self.path.parent.mkdir(parents=True, exist_ok=True)
         handle = self.path.open("a+b")
         try:
+            # Byte 0 is the locked region. Writing to it would fail while another
+            # instance holds the lock, and that failure must read as "locked".
+            handle.seek(0)
             if os.name == "nt":
                 msvcrt = importlib.import_module("msvcrt")
 
-                handle.seek(0)
-                handle.write(b"0")
-                handle.flush()
                 msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
             else:
                 import fcntl
 
                 fcntl.flock(handle.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
-            handle.close()
+            with contextlib.suppress(OSError):
+                handle.close()
             return False
         self._handle = handle
         return True
@@ -157,7 +158,8 @@ class InstanceLock:
         except OSError:
             pass
         finally:
-            handle.close()
+            with contextlib.suppress(OSError):
+                handle.close()
 
 
 class _LogFileHandler(RotatingFileHandler):
