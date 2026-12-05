@@ -61,7 +61,17 @@
 
 ### 启动报端口被占用 / 想固定端口
 - **原因**：默认从 17420–17429 顺延找空端口；若显式设了 `PATCHBAY_PORT` 且被占，程序会直接失败，不会偷偷换端口。
-- **解决**：关掉占用进程，或换一个 `PATCHBAY_PORT` 再启动；不要同时开两个 Patchbay（命名 Mutex 会挡住第二个实例）。
+- **解决**：关掉占用进程，或换一个 `PATCHBAY_PORT` 再启动；重复双击是安全的——已有实例在跑时，第二个进程会打开浏览器后自己退出 0，不覆盖 `runtime.json`。
+
+### `scripts/build_win.py` 报 ModuleNotFoundError: No module named 'PyInstaller'
+- **现象**：`uv pip install pyinstaller` 成功，`uv run python -c "import PyInstaller"` 却报找不到模块。
+- **原因**：`uv run` 会先按 `uv.lock` 同步环境，`pyinstaller` 不在锁里，于是被当成多余包装掉。
+- **解决**：构建用 `uv run --no-sync python scripts/build_win.py`，或直接跑 `backend\.venv\Scripts\python.exe scripts\build_win.py`。
+
+### 打包版第二次双击弹「Unhandled exception in script」，进程不退出
+- **现象**：第一个实例正常在跑，再双击 `Patchbay.exe` 只弹一个异常对话框；日志没有新行，第二个进程不退出。
+- **原因**：011 初版的 `InstanceLock` 在加锁前先往锁文件写一个字节，而该字节已被第一个实例锁住，Windows 抛 `PermissionError`；失败分支里 `handle.close()` 又因未 flush 再抛一次，异常逃出 `run()`，`--noconsole` 下变成模态对话框。
+- **解决**：2026-12-05 已修（`backend/src/app/launcher.py`：锁之前不写锁文件，失败路径吞掉 close 异常，补了回归测试）。旧包重新构建即可；临时办法是任务管理器结束该进程，或用第一个实例继续用。
 
 ### 启动后浏览器没有自动打开
 - **原因**：默认浏览器关联异常，或系统策略阻止了 `start`；程序本身仍在跑。

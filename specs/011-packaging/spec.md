@@ -16,8 +16,8 @@
 - [x] T4 `runtime.json` 落盘后才打开浏览器；URL 用 `#token=<urlencoded>`，token 不进查询串、不进 `app.log` / 访问日志；前端在路由初始化前把 fragment token 收进内存（刷新仍可用）；`GET /api/app/version` 需 Bearer，返回 `0.1.0` 与 `packaged` 布尔值。
 - [x] T5 打包产物用 `--noconsole` 构建；日志写 `%LOCALAPPDATA%\patchbay\logs\app.log`（轮转、UTF-8，`sys.stderr` 为 `None` 也不崩）；`POST /api/app/shutdown` 需 Bearer，返回后服务在 5s 内优雅退出、`runtime.json` 被清理、进程退出码 0；设置抽屉只在 `packaged=true` 时显示版本号与「退出 Patchbay」。
 - [x] T6 `scripts/build_win.py` 只在 Windows 运行（其它平台退出码 2 且说明原因）；依次执行前端 `pnpm build` 与 PyInstaller `--onedir --noconsole --collect-all claude_agent_sdk`，把 `frontend/dist` 作为 `frontend_dist` 打入；校验 `claude.exe` 存在且 > 300 MB、`frontend_dist/index.html` 存在，产出 `dist/Patchbay/Patchbay.exe` 与 `dist/Patchbay-0.1.0-win64.zip`；任一步失败退出非 0 并保留日志。
-- [ ] T7（按用户要求豁免实机验收，2026-12-05：无 Windows 机器）用 `dist/Patchbay-0.1.0-win64.zip` 在一台干净 Windows 上按 `docs/release/manual-e2e.md` 跑通 5 分钟剧本：解压→双击→浏览器打开→选目录→发一句话看到流式→Doctor 绿灯→历史里能继续→页面「退出」→进程消失；记录系统版本、产物路径、每步结果。
-- [ ] T8（部分完成）三项体积里 onedir 约 429 MB、`claude.exe` 约 403 MB 来自 003 实测并已写进 `docs/release/manual-e2e.md`；zip 体积需 Windows 构建，当前无实机，标「待测」。不设体积上限。
+- [x] T7（2026-12-05 Windows 11 实机，非干净机器）按 `docs/release/manual-e2e.md` 跑通第 1–3、7–8 步：解压→双击→浏览器带 `#token=` 打开→设置抽屉显示版本与「退出 Patchbay」→退出后进程消失、`runtime.json` 删除；第 4–6 步（发消息 / Doctor / 历史继续）需要真实 API key，按用户要求不跑。记录在第 4 节。
+- [x] T8 三项体积已实测并写进 `docs/release/manual-e2e.md`：onedir 461,409,981 B（约 440 MiB）、zip 211,937,051 B（约 202 MiB，288 条目）、其中 `claude.exe` 403,083,424 B（约 384 MiB）。不设体积上限。
 - [x] T9 README 去掉「只有 001 骨架」等过期描述，新增「Windows 便携版」：解压/双击、数据与日志目录、未签名 SmartScreen 提示、手动替换更新、卸载=删目录（数据另删）、5 分钟剧本链接；`TROUBLESHOOTING.md` 补三条打包版排查（无窗口/端口占用/浏览器没打开）。
 - [x] T10 `docs/plan/plan.md` 的 011 行改为便携打包、补 012 首跑向导行并更新合计；`docs/plan/decision-log.md` 新增 ADR-030（并给 ADR-024 第 5 条加延后注）；`PROGRESS.md` 当前状态与下一步和本卡一致。
 
@@ -178,15 +178,110 @@ All checks passed.
 
 ### 手动 E2E 记录
 
-用户 2026-12-05 明确表示：没有 Windows 电脑，不做实机验收，只要自己机器能正常运行即可。
-因此 T7 不执行、T8 的 zip 体积不测；剧本与记录表已写在 `docs/release/manual-e2e.md`，
-将来有 Windows 机器时按表补跑即可，不需要改代码。
+2026-12-05 在 Windows 11 家庭中文版（26200）实机跑过：解压 onedir、双击 `Patchbay.exe`、浏览器用
+`http://127.0.0.1:17420/#token=...` 打开、设置抽屉显示「版本 0.1.0」与「退出 Patchbay」、点退出后
+进程消失且 `runtime.json` 被删。实机还复现并修掉一个单实例 bug：第二个进程在锁文件已锁住的字节上
+`write/flush` 触发 `PermissionError`，`handle.close()` 再抛一次，打包版弹「Unhandled exception in script」
+对话框而不退出；修法是锁之前不再写该字节、失败路径吞掉 close 异常（`backend/src/app/launcher.py`），
+并补了 `test_instance_lock_failure_does_not_raise_when_closing_handle`。
 
 | 项 | 值 |
 |---|---|
-| 日期 / 机器 | 未执行（用户豁免，无 Windows 机器） |
-| 系统版本 | — |
-| 产物路径 | — |
-| onedir / zip / claude.exe | 约 429 MB / 待测 / 约 403 MB（前两项含 claude.exe，来自 003 实测） |
-| 5 分钟剧本 | 见 `docs/release/manual-e2e.md` 第 3 节 |
-| 第二次启动 / 退出 | 由 `backend/tests/test_launcher.py` 的真实起服务测试覆盖 |
+| 日期 / 机器 | 2026-12-05 / Windows 11 家庭中文版 26200，非干净机器（已装 uv/Node） |
+| 产物路径 | `D:\MyFiles\projects\project4\dist\Patchbay\Patchbay.exe` |
+| onedir / zip / claude.exe | 440 MiB / 202 MiB / 384 MiB（字节数见 `manual-e2e.md` 第 5 节） |
+| 5 分钟剧本 | 1–3、7–8 通过；4–6 需真实 API key，未跑 |
+| 第二次启动 / 退出 | 实机验证：第二次双击 1.4 s 内复用并退出 0，不覆盖 `runtime.json`；退出按钮 8 s 内退出 0 |
+
+### 实机修复后复跑（2026-12-05 21:16，退出码 0，贴入后 21:17 再复跑仍为 0）
+
+上面的输出早于实机修复；下面是收卡用的最后一次完整输出。
+
+```
+
+=== guard spec ===
+
+=== guard: spec ===
+[ok] specs/011-packaging: spec.md + log.md, 27 file row(s)
+[ok] PROGRESS.md 22/30 lines
+[ok] TROUBLESHOOTING.md 14 section(s) well formed
+
+[guard] PASS
+
+=== guard scope ===
+
+=== guard: scope ===
+task card: specs/011-packaging (25 path rules)
+[ok] 7 changed file(s), all within scope
+
+[guard] PASS
+
+=== guard forbidden ===
+
+=== guard: forbidden ===
+[ok] no banned patterns in source
+
+[guard] PASS
+
+=== file map ===
+[ok] docs/plan/file-map.md: 312 row(s) from 13 card(s)
+
+=== backend lint ===
+All checks passed!
+
+=== backend format ===
+66 files already formatted
+
+=== backend types ===
+Success: no issues found in 38 source files
+
+=== backend tests ===
+........................................................................ [ 25%]
+........................................................................ [ 51%]
+...........................s............................................ [ 77%]
+..............................................................           [100%]
+277 passed, 1 skipped in 6.18s
+
+=== frontend types ===
+$ vue-tsc --build
+
+=== frontend lint ===
+$ run-s "lint:*"
+$ oxlint . --fix
+Found 0 warnings and 0 errors.
+Finished in 52ms on 70 files with 144 rules using 16 threads.
+$ eslint . --fix --cache
+
+=== frontend tests ===
+$ vitest --run
+
+ RUN  v4.1.12 /home/dev/projects/project4/frontend
+
+ ✓ src/__tests__/ToolLogo.spec.ts (1 test) 106ms
+ ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 188ms
+ ✓ src/__tests__/NavRail.spec.ts (2 tests) 136ms
+ ✓ src/__tests__/HistoryStore.spec.ts (4 tests) 43ms
+ ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 319ms
+ ✓ src/__tests__/ChatStore.spec.ts (10 tests) 133ms
+ ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 157ms
+ ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 161ms
+ ✓ src/__tests__/SettingsDrawer.spec.ts (3 tests) 156ms
+ ✓ src/__tests__/ConfigView.spec.ts (6 tests) 374ms
+ ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 166ms
+ ✓ src/__tests__/EnvView.spec.ts (13 tests) 407ms
+ ✓ src/__tests__/App.spec.ts (2 tests) 179ms
+ ✓ src/__tests__/HistoryView.spec.ts (3 tests) 391ms
+ ✓ src/__tests__/AiView.spec.ts (7 tests) 536ms
+ ✓ src/__tests__/TokenBootstrap.spec.ts (5 tests) 17ms
+ ✓ src/__tests__/ChatStream.spec.ts (3 tests) 11ms
+ ✓ src/__tests__/Timeline.spec.ts (6 tests) 5ms
+
+ Test Files  18 passed (18)
+      Tests  73 passed (73)
+   Start at  21:16:45
+   Duration  4.88s (transform 11.61s, setup 0ms, import 19.16s, tests 3.48s, environment 34.10s)
+
+
+All checks passed.
+```
+

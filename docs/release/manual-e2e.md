@@ -33,8 +33,11 @@ PyInstaller 不能交叉编译，`claude.exe` 也是 Windows 产物，因此这�
 ```powershell
 uv sync --group dev
 uv pip install pyinstaller        # 构建期工具，未进运行时依赖
-uv run python scripts/build_win.py
+uv run --no-sync python scripts/build_win.py
 ```
+
+`--no-sync` 不能省：`uv run` 会按 `uv.lock` 同步环境，把没写进锁的 `pyinstaller` 清掉，脚本随即报
+`ModuleNotFoundError: No module named 'PyInstaller'`。
 
 脚本依次做：`pnpm build` → PyInstaller `--onedir --noconsole --collect-all claude_agent_sdk`
 （把 `frontend/dist` 作为 `frontend_dist` 打入）→ 校验 `Patchbay.exe`、`frontend_dist/index.html`、
@@ -66,14 +69,15 @@ uv run python scripts/build_win.py
 
 | 日期 | 系统版本 | 产物路径 | 步骤 1–8 | 备注 |
 |---|---|---|---|---|
-| 待填 |  |  |  | 无 Windows 实机，未执行 |
+| 2026-12-05 | Windows 11 家庭中文版 26200 | `D:\MyFiles\projects\project4\dist\Patchbay\Patchbay.exe` | 1–3、7–8 pass；4–6 未跑 | 非干净机器（已装 uv/Node）；4–6 需要真实 API key，按用户要求不跑 |
 
 ## 5. 体积记录（T8）
 
 | 项 | 体积 | 测量日期 | 来源 |
 |---|---|---|---|
-| onedir 目录 `dist/Patchbay/` | 约 429 MB | 2026-12-05 | 003 卡实测（PyInstaller onedir + collect-all） |
-| 其中 `claude.exe` | 约 403 MB | 2026-12-05 | 003 卡实测；SDK wheel 169.9 MiB |
-| `Patchbay-0.1.0-win64.zip` | 待测 | — | 011 构建需在 Windows 上执行，当前无实机 |
+| onedir 目录 `dist/Patchbay/` | 461,409,981 B（约 440 MiB） | 2026-12-05 | 011 实机构建，目录递归合计 |
+| `Patchbay.exe`（引导器） | 10,767,557 B（约 10.3 MiB） | 2026-12-05 | 同上 |
+| 其中 `claude.exe` | 403,083,424 B（约 384 MiB） | 2026-12-05 | 同上；SDK wheel 169.9 MiB |
+| `Patchbay-0.1.0-win64.zip` | 211,937,051 B（约 202 MiB），288 条目 | 2026-12-05 | 同上；同样内容未压缩时约 440 MiB |
 
 不设体积上限；这里只记录事实，避免把 400 MB 当成构建故障。

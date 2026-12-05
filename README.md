@@ -51,11 +51,16 @@ pnpm dev
 ```powershell
 uv sync --group dev
 uv pip install pyinstaller        # 构建期工具，不进运行时依赖
-uv run python scripts/build_win.py
+uv run --no-sync python scripts/build_win.py
 ```
 
-产出 `dist/Patchbay/Patchbay.exe`（onedir）与 `dist/Patchbay-0.1.0-win64.zip`；zip 约 400 MB，
-主要来自 SDK 自带的 `claude.exe`（约 403 MB），不是构建出错。日志在 `dist/build-win.log`。
+> `--no-sync` 不能省：`uv run` 会按 `uv.lock` 同步环境，把没写进锁的 `pyinstaller` 清掉，
+> 构建随即报 `ModuleNotFoundError: No module named 'PyInstaller'`（或直接跑
+> `backend\.venv\Scripts\python.exe scripts\build_win.py`）。
+
+产出 `dist/Patchbay/Patchbay.exe`（onedir）与 `dist/Patchbay-0.1.0-win64.zip`；2026-12-05 在
+Windows 11 实测 onedir 约 440 MB、zip 约 202 MB，大头是 SDK 自带的 `claude.exe`（约 384 MB），
+不是构建出错。日志在 `dist/build-win.log`。
 
 - **使用**：解压到任意目录（含空格/中文也可以），双击 `Patchbay.exe`；程序自己在 17420–17429 里找端口、
   写 `runtime.json`，然后用 `#token=` 打开浏览器。没有黑框窗口，启动失败只进日志。

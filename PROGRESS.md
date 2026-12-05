@@ -4,13 +4,13 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 011 Windows 便携包已实现并收口（2026-12-05）：同源静态托管、端口避让与单实例、浏览器带 token、`/api/app/version` 与 `shutdown`、`scripts/build_win.py`、README 与 `docs/release/manual-e2e.md`。验收记录在 `specs/011-packaging/spec.md`。
-- 没做：Windows 实机 5 分钟剧本与 zip 体积实测（用户无 Windows 机器，明确不实测；步骤与记录表已写进 manual-e2e.md）。
+- 011 Windows 便携包已完成（2026-12-05）：同源静态托管、端口避让与单实例、浏览器带 token、`/api/app/version` 与 `shutdown`、`scripts/build_win.py`；Windows 11 实机构建出 onedir 440 MiB / zip 202 MiB，跑通解压→双击→开页→退出，并修掉第二个实例弹异常对话框的锁 bug。验收记录在 `specs/011-packaging/spec.md`。
+- T7 的第 4–6 步（发消息 / Doctor / 历史继续）需要真实 API key，按用户要求未跑；剧本与结果在 `docs/release/manual-e2e.md`。
 - 最后更新：2026-12-05
 
 ## 未决问题
 - 唯一真未决：哪家国产 provider 四项跑分最高（011 后排个序，只换示例值，不动架构）。
-- 011 的 T7/T8 未勾：无 Windows 实机；体积只记了 003 实测的 onedir 约 429 MB、claude.exe 约 403 MB，zip 待测。
+- 011 已在实机收口，T7/T8 已勾；余项只有第 4–6 步剧本待有 key 时补跑，不改代码。
 - 010 只做归档，不做任何删除（含手动永久删除）；单条删除/清空/永久删除留后续卡，且不做自动删除。
 - Windows Job Object 未实机跑（本机 WSL/Linux）：在 Windows 执行 `cd backend; uv run pytest tests/test_chat_process.py -q`，结果补进 007 的 spec。
 - 014 改断言记录：`backend/tests/test_chat_events.py` 原 `test_empty_and_non_text_deltas_are_ignored` 断言 thinking delta 不产生事件，现改为透传 `ThinkingDelta`（需求新增思考展示，属行为变更，未放宽其它断言）。
@@ -19,4 +19,4 @@
 - 本地前端 401：直接开 `localhost:5173` 不会自动带 `runtime.json` 的 token；当前需粘贴 token 或用 `?token=`。是否给 Vite dev 注入 token 待定。
 
 ## 下一步
-- 开 012 首跑向导：把「无 Profile / 无 key」的首跑状态做成引导（识别或导入 Profile、填一个 key、Doctor 绿灯后进对话）；Windows 实机剧本等有机器再补跑。
+- 开 012 首跑向导：把「无 Profile / 无 key」的首跑状态做成引导（识别或导入 Profile、填一个 key、Doctor 绿灯后进对话）。

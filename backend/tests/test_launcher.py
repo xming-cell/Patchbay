@@ -4,9 +4,12 @@ from __future__ import annotations
 
 import asyncio
 import logging
+import os
 import socket
+import sys
 import threading
 import time
+import types
 import urllib.parse
 import urllib.request
 from datetime import UTC, datetime
@@ -122,6 +125,44 @@ def test_instance_lock_is_exclusive(tmp_path: Path) -> None:
     first.release()
     assert second.acquire()
     second.release()
+
+
+def test_instance_lock_failure_does_not_raise_when_closing_handle(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    """Windows refuses writes and closes inside a locked region; acquire just says False."""
+
+    class LockedHandle:
+        closed = False
+
+        def seek(self, _offset: int) -> int:
+            return 0
+
+        def write(self, _data: bytes) -> int:
+            raise PermissionError(13, "locked region")
+
+        def flush(self) -> None:
+            raise PermissionError(13, "locked region")
+
+        def fileno(self) -> int:
+            return 0
+
+        def close(self) -> None:
+            self.closed = True
+            raise PermissionError(13, "locked region")
+
+    def locked(*_args: object) -> None:
+        raise PermissionError(13, "locked region")
+
+    handle = LockedHandle()
+    fake_msvcrt = types.SimpleNamespace(LK_NBLCK=2, locking=locked)
+    monkeypatch.setattr(os, "name", "nt")
+    monkeypatch.setitem(sys.modules, "msvcrt", fake_msvcrt)
+    monkeypatch.setattr(Path, "open", lambda self, *_args, **_kwargs: handle)
+    lock = launcher.InstanceLock(tmp_path / "instance.lock")
+
+    assert lock.acquire() is False
+    assert handle.closed is True
 
 
 def test_runtime_url_keeps_the_token_in_the_fragment() -> None:
