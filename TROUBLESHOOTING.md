@@ -49,3 +49,8 @@
   删掉这三个 `direct_url.json`（或用 `uv pip install --index-url https://mirrors.aliyun.com/pypi/simple <pkg>==<ver>` 让来源变成 registry）后，`uv sync --dry-run` 变成 `Would make no changes`，`uv run` 不再重下，也就不需要 `UV_NO_SYNC=1`。
   wheel 缓存放仓库外的 `%TEMP%\patchbay-wheels-009`，不要提交进 git。
 - **验证**：`uv pip check` 报 "All installed packages are compatible"；Windows 上 `scripts/check.py` 为 205 passed, 2 skipped（chmod/ACL 平台限制）。
+
+### Windows 上开会话报 "Claude SDK 连接失败: Failed to start Claude Code: "（冒号后为空）
+- **现象**：Windows 端 `POST /api/chat/sessions` 返回 502 `chat_open_failed`，message 冒号后为空；同一份代码换个不带 `--reload` 的实例就正常。cause 链是 `CLIConnectionError: Failed to start Claude Code: ` → `NotImplementedError: ''`。
+- **原因**：uvicorn ≥0.36 在 Windows 上只要 `--reload` 或 `--workers>1` 就选 `asyncio.SelectorEventLoop`（`uvicorn/loops/asyncio.py`，`config.py` 的 `use_subprocess`）；Windows 的 Selector 循环不支持子进程，`anyio.open_process` 抛的消息为空，SDK 于是包出上面那句只有冒号的错误。
+- **解决**：用 `cd backend; uv run python -m app.dev` 启动（显式给 uvicorn 一个 Proactor 工厂，热重载照常）；或去掉 `--reload`。走前者后，再遇到同类循环后端会直接返回 `chat_loop_unsupported` 并提示这条命令。

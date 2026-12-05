@@ -8,7 +8,7 @@
 |---|---|
 | 一键验收（唯一完成信号） | `uv run python scripts/check.py` |
 | 单测某个文件 | `cd backend; uv run pytest tests/test_health.py -q` |
-| 起服务 | `cd backend; uv run uvicorn app.main:app --reload` ／ `cd frontend; pnpm dev` |
+| 起服务 | `cd backend; uv run python -m app.dev`（热重载；Windows 必须用这个，见 TROUBLESHOOTING）／ `cd frontend; pnpm dev` |
 | 重建文件地图 | `uv run python scripts/map.py` |
 
 ## 一条会话 = 一张卡

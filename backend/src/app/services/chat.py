@@ -742,6 +742,8 @@ class ChatService:
     async def _connect(client: ChatClient, *, resuming: bool) -> None:
         try:
             await client.connect()
+        except AppError:
+            raise
         except ProcessGuardError as exc:
             if resuming:
                 raise AppError(

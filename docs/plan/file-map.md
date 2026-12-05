@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 10 张卡、262 行。
+> 覆盖 11 张卡、270 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -11,6 +11,7 @@
 | .github/workflows/ci.yml | 004 | 修改 | CI matrix：macos-latest → macos-15-intel（macOS arm64 runner 容量；macos-13 已退役） |
 | .gitignore | 001 | 新建 | 忽略 `.venv` / `node_modules` / `*.db` / `.env` |
 | AGENTS.md | 001 | 新建 | 硬性约定：命令、读取顺序、开卡/收卡、零例外 |
+| AGENTS.md | 013 | 修改 | 起服务命令改成 uv run python -m app.dev |
 | PROGRESS.md | 001 | 新建 | 当前状态 / 未决问题 / 下一步，上限 60 行 |
 | PROGRESS.md | 002 | 修改 | v7 当前状态与下一步 |
 | PROGRESS.md | 003 | 修改 | 003 开卡状态与下一步 |
@@ -21,10 +22,12 @@
 | PROGRESS.md | 008 | 修改 | 008 当前状态、未决问题、下一步 |
 | PROGRESS.md | 009 | 修改 | 改写为 009 当前状态 |
 | PROGRESS.md | 010 | 改 | 改写为 010 当前状态、未决问题、下一步 |
+| PROGRESS.md | 013 | 修改 | 当前状态换成 013 这一条 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |
 | TROUBLESHOOTING.md | 009 | 修改 | 记录 Windows 慢源、本地 wheel 与 UV_NO_SYNC 的排障步骤 |
+| TROUBLESHOOTING.md | 013 | 修改 | 记录现象 → 原因 → 解决 |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |
 | backend/src/app/api/chat.py | 008 | 新建 | 会话 open / send(SSE) / interrupt / close / 查询路由 |
@@ -42,6 +45,7 @@
 | backend/src/app/core/local_auth.py | 004 | 新建 | `runtime.json` 写 token/端口、单实例、Bearer 校验依赖（ADR-021） |
 | backend/src/app/core/paths.py | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |
 | backend/src/app/core/paths.py | 010 | 改 | 增加 `history_dir` 与 `history_db`，并在 `ensure()` 建目录 |
+| backend/src/app/dev.py | 013 | 新建 | 开发启动器：给 uvicorn 一个 Proactor 工厂，Windows 上 --reload 也能起子进程 |
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |
 | backend/src/app/main.py | 004 | 修改 | 注册 `{code,message}` 错误处理与 profiles 路由 |
 | backend/src/app/main.py | 005 | 修改 | 注册 env 路由 |
@@ -66,9 +70,11 @@
 | backend/src/app/services/chat.py | 008 | 修改 | interrupt、resume、空闲回收、容量与断开清理 |
 | backend/src/app/services/chat.py | 009 | 修改 | 保存 model / effort；已发 `turn_end` 的断流不再判 abandoned |
 | backend/src/app/services/chat.py | 010 | 改 | 打开时建历史、发送时落用户消息、turn_end 落助手/工具、恢复用快照、暴露历史关联 |
+| backend/src/app/services/chat.py | 013 | 修改 | 让该 AppError 原样冒泡，不被包成 chat_open_failed |
 | backend/src/app/services/chat_events.py | 007 | 新建 | SDK 消息到 ChatEvent 的归一 |
 | backend/src/app/services/chat_guard.py | 007 | 新建 | 保护路径、Bash 命令判定、PreToolUse hook、disallowed_tools |
 | backend/src/app/services/chat_process.py | 007 | 新建 | Windows Job Object 与 POSIX 进程组兜底 |
+| backend/src/app/services/chat_process.py | 013 | 修改 | 连接前检查当前事件循环是否支持子进程，不支持就抛可读的 AppError |
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |
 | backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |
 | backend/src/app/services/history.py | 010 | 新建 | 历史业务规则：快照、归档、状态迁移、只读降级、回放数据组装 |
@@ -87,6 +93,7 @@
 | backend/tests/test_chat_events.py | 007 | 新建 | 事件序列与字段归一 |
 | backend/tests/test_chat_guard.py | 007 | 新建 | 保护路径/Bash 判定/hook 拒绝 |
 | backend/tests/test_chat_history.py | 010 | 新建 | 聊天写入历史、恢复快照、失败只读、追加同一条记录 |
+| backend/tests/test_chat_loop.py | 013 | 新建 | 循环检查（win32/Linux 两支）与工厂返回值的单测 |
 | backend/tests/test_chat_process.py | 007 | 新建 | Job Object 真实 spawn（Windows）与进程组兜底 |
 | backend/tests/test_chat_service.py | 007 | 新建 | 会话生命周期、并发、关闭、成本透出 |
 | backend/tests/test_chat_service.py | 008 | 修改 | interrupt、resume、回收、容量、断开与错误归一 |
@@ -126,6 +133,7 @@
 | docs/plan/file-map.md | 007 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/file-map.md | 008 | 修改 | map.py 合并本卡文件表（自动生成） |
 | docs/plan/file-map.md | 010 | 改 | `map.py` 自动重建文件地图 |
+| docs/plan/file-map.md | 013 | 修改 | map.py 自动重建（本卡新增的 7 行） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |

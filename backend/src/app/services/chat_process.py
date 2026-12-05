@@ -10,11 +10,13 @@ the SDK spawns the process and before `initialize` is sent.
 
 from __future__ import annotations
 
+import asyncio
 import ctypes
 import logging
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
 from collections.abc import AsyncIterable, AsyncIterator
@@ -25,6 +27,8 @@ from typing import Any, cast
 import anyio
 from claude_agent_sdk import ClaudeAgentOptions
 from claude_agent_sdk._internal.transport.subprocess_cli import SubprocessCLITransport
+
+from app.core.errors import AppError
 
 logger = logging.getLogger(__name__)
 
@@ -346,6 +350,25 @@ class ProcessGuard:
         self._pid = None
 
 
+def ensure_subprocess_capable_loop(loop: object, *, platform: str | None = None) -> None:
+    """Reject event loops that cannot spawn processes.
+
+    Windows' SelectorEventLoop raises a message-less NotImplementedError from
+    `anyio.open_process`; uvicorn picks that loop whenever `--reload` or
+    `--workers>1` is on, so the failure only shows up in development.
+    """
+    current_platform = sys.platform if platform is None else platform
+    if current_platform != "win32":
+        return
+    if isinstance(loop, asyncio.SelectorEventLoop):
+        raise AppError(
+            "chat_loop_unsupported",
+            "当前事件循环不支持子进程: Windows 下 uvicorn 的 --reload/--workers 会选择 "
+            "SelectorEventLoop. 请用 `uv run python -m app.dev` 启动后端, 或去掉 --reload.",
+            status_code=500,
+        )
+
+
 class GuardedSubprocessTransport(SubprocessCLITransport):
     """Subprocess transport that installs the Job/process guard before initialize."""
 
@@ -359,6 +382,7 @@ class GuardedSubprocessTransport(SubprocessCLITransport):
         self._process_guard = process_guard
 
     async def connect(self) -> None:
+        ensure_subprocess_capable_loop(asyncio.get_running_loop())
         await super().connect()
         process = self._process
         if process is None:

@@ -4,12 +4,8 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 010 收卡（2026-12-05）：`history/history.db` 落盘（user_version=1、启动备份 + integrity_check，损坏/版本过新只读）；`/history` 左列表右只读回放，可切换「未归档/已归档」并手动归档；「继续此对话」用原 Profile 快照恢复同一条记录，session 丢失则只读。
-- 落盘时机：开会话即写 conversation；用户消息在流开始前落盘；助手/工具在 `turn_end` 一次落盘；启动把遗留 active 标 interrupted。
-- 恢复：`POST /api/chat/sessions` 支持 `history_id`，沿用快照 model/effort/base_url，跳过 model_map；已归档会话继续时自动取消归档。
-- 前端：`/ai` 刷新且后端存活时用 `sessionStorage` 回填，后端重启后空白；继续只从 `/history` 进入，并显示「已恢复 · 日期」与原配置。
-- 验收：`uv run python scripts/check.py` 退出码 0（231 backend passed + 1 skipped，58 frontend passed）；完整输出见 `specs/010-history-resume/spec.md`。
-- 唯一跳过：`test_chat_process.py` 的 Windows Job Object 分支（Linux 上 skip）。
+- 013 收卡（2026-12-05）：Windows 上 `uvicorn --reload` 会选 SelectorEventLoop（不支持子进程），Claude SDK 因此报 `Failed to start Claude Code: `（冒号后为空）。改用 `cd backend; uv run python -m app.dev` 启动（显式 Proactor 工厂，热重载照常）；`GuardedSubprocessTransport.connect` 前置检查，循环不支持子进程时返回 `chat_loop_unsupported` 并提示正确启动方式。
+- 验收：`uv run python scripts/check.py` 退出码 0（完整输出见 `specs/013-windows-dev-loop/spec.md`）；唯一跳过仍为 `test_chat_process.py` 的 Windows Job Object 分支（Linux 上 skip）。
 - 最后更新：2026-12-05
 
 ## 未决问题
