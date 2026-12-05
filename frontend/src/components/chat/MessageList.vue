@@ -1,18 +1,21 @@
 <script setup lang="ts">
-import { nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import Button from '../ui/Button.vue'
 import MessageBubble from './MessageBubble.vue'
-import ToolCard from './ToolCard.vue'
+import ProcessTrace from './ProcessTrace.vue'
 import type { TranscriptItem } from '../../stores/chatEvents'
+import { buildTimeline } from '../../utils/timeline'
 
 const props = defineProps<{
   items: TranscriptItem[]
+  live: boolean
   canRetry: boolean
   retryNeedsNewConversation: boolean
 }>()
 
 const emit = defineEmits<{ retry: []; 'new-chat': [] }>()
 const scroller = ref<HTMLElement | null>(null)
+const timeline = computed(() => buildTimeline(props.items, { live: props.live }))
 
 watch(
   () => props.items,
@@ -29,13 +32,19 @@ watch(
 
 <template>
   <div ref="scroller" class="message-list" role="log" aria-live="polite">
-    <template v-for="item in items" :key="item.id">
-      <MessageBubble
-        v-if="item.kind === 'message'"
-        :role="item.role"
-        :text="item.text"
+    <template v-for="entry in timeline" :key="entry.id">
+      <MessageBubble v-if="entry.kind === 'user'" role="user" :text="entry.text" />
+      <ProcessTrace
+        v-else-if="entry.trace.length > 0"
+        :trace="entry.trace"
+        :live="entry.live"
+        :answer="entry.answer"
       />
-      <ToolCard v-else :call="item.call" />
+      <MessageBubble
+        v-else-if="entry.answer"
+        role="assistant"
+        :text="entry.answer.text"
+      />
     </template>
 
     <div v-if="canRetry" class="retry-row">

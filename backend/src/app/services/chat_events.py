@@ -23,6 +23,7 @@ from app.schemas.chat import (
     ChatError,
     ChatEvent,
     SessionStarted,
+    ThinkingDelta,
     ToolResult,
     ToolUse,
     TurnResult,
@@ -78,7 +79,14 @@ def _stream_delta(message: StreamEvent) -> Normalized:
     if event.get("type") != "content_block_delta":
         return Normalized()
     delta = event.get("delta")
-    if not isinstance(delta, dict) or delta.get("type") != "text_delta":
+    if not isinstance(delta, dict):
+        return Normalized()
+    if delta.get("type") == "thinking_delta":
+        thinking = delta.get("thinking")
+        if not isinstance(thinking, str) or not thinking:
+            return Normalized()
+        return Normalized(events=[ThinkingDelta(text=thinking)])
+    if delta.get("type") != "text_delta":
         return Normalized()
     text = delta.get("text")
     if not isinstance(text, str) or not text:

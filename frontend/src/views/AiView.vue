@@ -243,6 +243,7 @@ function onSelectEffort(value: EffortLevel | null): void {
         <MessageList
           v-else
           :items="chat.transcript.items"
+          :live="chat.streaming"
           :can-retry="chat.canRetry"
           :retry-needs-new-conversation="chat.retryNeedsNewConversation"
           @retry="onRetry"

@@ -3,11 +3,12 @@ import { computed } from 'vue'
 import { ArrowLeft, RotateCcw } from 'lucide-vue-next'
 import Button from '../ui/Button.vue'
 import MessageBubble from '../chat/MessageBubble.vue'
-import ToolCard from '../chat/ToolCard.vue'
+import ProcessTrace from '../chat/ProcessTrace.vue'
 import ToolLogo from '../shell/ToolLogo.vue'
 import { defaultTool, toolById } from '../../modules/tools'
 import type { HistoryDetail, HistoryStatus } from '../../api/history'
 import { transcriptItemsFromHistory } from '../../stores/chatEvents'
+import { buildTimeline } from '../../utils/timeline'
 
 const props = defineProps<{
   detail: HistoryDetail | null
@@ -26,6 +27,7 @@ const tool = computed(() =>
 const items = computed(() =>
   props.detail ? transcriptItemsFromHistory(props.detail.messages) : [],
 )
+const timeline = computed(() => buildTimeline(items.value, { live: false }))
 
 function statusLabel(status: HistoryStatus): string {
   if (status === 'active') return '进行中'
@@ -94,13 +96,19 @@ function formatDate(value: string): string {
       </div>
 
       <div class="replay-messages" role="log" aria-label="历史消息">
-        <template v-for="item in items" :key="item.id">
-          <MessageBubble
-            v-if="item.kind === 'message'"
-            :role="item.role"
-            :text="item.text"
+        <template v-for="entry in timeline" :key="entry.id">
+          <MessageBubble v-if="entry.kind === 'user'" role="user" :text="entry.text" />
+          <ProcessTrace
+            v-else-if="entry.trace.length > 0"
+            :trace="entry.trace"
+            :live="false"
+            :answer="entry.answer"
           />
-          <ToolCard v-else :call="item.call" />
+          <MessageBubble
+            v-else-if="entry.answer"
+            role="assistant"
+            :text="entry.answer.text"
+          />
         </template>
         <p v-if="items.length === 0" class="replay-state">这条会话还没有消息。</p>
       </div>

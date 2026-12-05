@@ -24,13 +24,27 @@ export interface ToolCall {
   running: boolean
 }
 
+export interface ThinkingItem {
+  kind: 'thinking'
+  id: string
+  text: string
+}
+
 export interface ToolItem {
   kind: 'tool'
   id: string
   call: ToolCall
 }
 
-export type TranscriptItem = ChatMessage | ToolItem
+export type TranscriptItem = ChatMessage | ThinkingItem | ToolItem
+
+export type BlockKind = 'text' | 'thinking'
+
+/** Open content block that the next delta keeps appending to. */
+export interface ChatBlock {
+  kind: BlockKind
+  id: string
+}
 
 export interface ChatUsage {
   totalCostUsd: number | null
@@ -48,7 +62,7 @@ export interface ChatTranscript {
   lastError: string | null
   lastErrorCode: string | null
   closed: string | null
-  assistantId: string | null
+  block: ChatBlock | null
   seq: number
 }
 
@@ -70,7 +84,7 @@ export function createTranscript(): ChatTranscript {
     lastError: null,
     lastErrorCode: null,
     closed: null,
-    assistantId: null,
+    block: null,
     seq: 0,
   }
 }
@@ -85,7 +99,7 @@ export function withUserMessage(state: ChatTranscript, text: string): ChatTransc
   return {
     ...state,
     items: [...state.items, message],
-    assistantId: null,
+    block: null,
     lastTurn: null,
     lastError: null,
     lastErrorCode: null,
@@ -95,7 +109,7 @@ export function withUserMessage(state: ChatTranscript, text: string): ChatTransc
 export function beginTurn(state: ChatTranscript): ChatTranscript {
   return {
     ...state,
-    assistantId: null,
+    block: null,
     lastTurn: null,
     lastError: null,
     lastErrorCode: null,
@@ -172,6 +186,48 @@ function addTool(
   return { ...state, items: [...state.items, item] }
 }
 
+function appendTextBlock(
+  state: ChatTranscript,
+  kind: BlockKind,
+  text: string,
+  seq: number,
+): ChatTranscript {
+  const block = state.block
+  if (block !== null && block.kind === kind) {
+    const items = state.items.map((item) => {
+      if (item.id !== block.id) {
+        return item
+      }
+      if (item.kind === 'message' || item.kind === 'thinking') {
+        return { ...item, text: item.text + text }
+      }
+      return item
+    })
+    return { ...state, items, seq }
+  }
+  if (kind === 'thinking') {
+    const thinking: ThinkingItem = { kind: 'thinking', id: newId('thinking'), text }
+    return {
+      ...state,
+      items: [...state.items, thinking],
+      block: { kind, id: thinking.id },
+      seq,
+    }
+  }
+  const message: ChatMessage = {
+    kind: 'message',
+    id: newId('assistant'),
+    role: 'assistant',
+    text,
+  }
+  return {
+    ...state,
+    items: [...state.items, message],
+    block: { kind, id: message.id },
+    seq,
+  }
+}
+
 export function applyChatEvent(state: ChatTranscript, event: ChatEvent): ChatTranscript {
   switch (event.type) {
     case 'session_started': {
@@ -185,31 +241,13 @@ export function applyChatEvent(state: ChatTranscript, event: ChatEvent): ChatTra
         seq: event.seq,
       }
     }
-    case 'assistant_delta': {
-      let assistantId = state.assistantId
-      let items = state.items
-      if (assistantId === null || !items.some((item) => item.id === assistantId)) {
-        const message: ChatMessage = {
-          kind: 'message',
-          id: newId('assistant'),
-          role: 'assistant',
-          text: event.text,
-        }
-        assistantId = message.id
-        items = [...items, message]
-      } else {
-        const target = assistantId
-        items = items.map((item) =>
-          item.kind === 'message' && item.id === target
-            ? { ...item, text: item.text + event.text }
-            : item,
-        )
-      }
-      return { ...state, items, assistantId, seq: event.seq }
-    }
+    case 'assistant_delta':
+      return appendTextBlock(state, 'text', event.text, event.seq)
+    case 'thinking_delta':
+      return appendTextBlock(state, 'thinking', event.text, event.seq)
     case 'tool_use': {
       const withTool = addTool(state, event.tool_use_id, event.name, event.input, null, false)
-      return { ...withTool, seq: event.seq }
+      return { ...withTool, block: null, seq: event.seq }
     }
     case 'tool_result': {
       const content = toolResultText(event.content)
@@ -225,7 +263,7 @@ export function applyChatEvent(state: ChatTranscript, event: ChatEvent): ChatTra
         isError: event.is_error,
         running: false,
       }))
-      return { ...source, items, seq: event.seq }
+      return { ...source, items, block: null, seq: event.seq }
     }
     case 'result': {
       const totalCostUsd =
@@ -266,7 +304,7 @@ export function applyChatEvent(state: ChatTranscript, event: ChatEvent): ChatTra
         ...state,
         items,
         lastTurn: end.reason,
-        assistantId: null,
+        block: null,
         seq: event.seq,
       }
     }

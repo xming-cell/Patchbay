@@ -39,6 +39,11 @@ class AssistantDelta(_ChatEvent):
     text: str
 
 
+class ThinkingDelta(_ChatEvent):
+    type: Literal["thinking_delta"] = "thinking_delta"
+    text: str
+
+
 class ToolUse(_ChatEvent):
     type: Literal["tool_use"] = "tool_use"
     tool_use_id: str
@@ -86,6 +91,7 @@ class TurnEnd(_ChatEvent):
 ChatEvent = Annotated[
     SessionStarted
     | AssistantDelta
+    | ThinkingDelta
     | ToolUse
     | ToolResult
     | TurnResult

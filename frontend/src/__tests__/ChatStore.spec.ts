@@ -143,6 +143,47 @@ describe('chat store', () => {
     })
   })
 
+  it('records thinking and splits text blocks around tool calls', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/chat/sessions') {
+          return jsonResponse(session)
+        }
+        return sseResponse([
+          frame({ type: 'thinking_delta', seq: 1, text: '先想' }),
+          frame({ type: 'assistant_delta', seq: 2, text: '我看一下。' }),
+          frame({ type: 'tool_use', seq: 3, tool_use_id: 't1', name: 'Read', input: { file_path: '/a.ts' } }),
+          frame({ type: 'tool_result', seq: 4, tool_use_id: 't1', content: 'ok', is_error: false }),
+          frame({ type: 'assistant_delta', seq: 5, text: '结论。' }),
+          frame({ type: 'turn_end', seq: 6, reason: 'completed' }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    await store.send('look', selection)
+
+    expect(store.transcript.items.map((item) => item.kind)).toEqual([
+      'message',
+      'thinking',
+      'message',
+      'tool',
+      'message',
+    ])
+    expect(store.transcript.items[1]).toMatchObject({ kind: 'thinking', text: '先想' })
+    expect(store.transcript.items[2]).toMatchObject({
+      kind: 'message',
+      role: 'assistant',
+      text: '我看一下。',
+    })
+    expect(store.transcript.items[4]).toMatchObject({
+      kind: 'message',
+      role: 'assistant',
+      text: '结论。',
+    })
+  })
+
   it('retries a failed turn without adding another user bubble', async () => {
     let turn = 0
     vi.stubGlobal(

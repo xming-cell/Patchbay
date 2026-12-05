@@ -43,6 +43,11 @@ export interface AssistantDeltaEvent extends BaseEvent {
   text: string
 }
 
+export interface ThinkingDeltaEvent extends BaseEvent {
+  type: 'thinking_delta'
+  text: string
+}
+
 export interface ToolUseEvent extends BaseEvent {
   type: 'tool_use'
   tool_use_id: string
@@ -88,6 +93,7 @@ export interface TurnEndEvent extends BaseEvent {
 export type ChatEvent =
   | SessionStartedEvent
   | AssistantDeltaEvent
+  | ThinkingDeltaEvent
   | ToolUseEvent
   | ToolResultEvent
   | ResultEvent

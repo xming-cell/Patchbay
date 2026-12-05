@@ -19,6 +19,7 @@ from app.schemas.chat import (
     AssistantDelta,
     ChatError,
     SessionStarted,
+    ThinkingDelta,
     ToolResult,
     ToolUse,
     TurnResult,
@@ -124,12 +125,16 @@ def test_emoji_deltas_are_preserved_verbatim() -> None:
     assert two.events[0].text == "中"
 
 
-def test_empty_and_non_text_deltas_are_ignored() -> None:
+def test_empty_text_delta_is_ignored() -> None:
     empty = StreamEvent(
         uuid="u",
         session_id="s",
         event={"type": "content_block_delta", "delta": {"type": "text_delta", "text": ""}},
     )
+    assert normalize(empty).events == []
+
+
+def test_thinking_deltas_are_forwarded() -> None:
     thinking = StreamEvent(
         uuid="u",
         session_id="s",
@@ -138,7 +143,17 @@ def test_empty_and_non_text_deltas_are_ignored() -> None:
             "delta": {"type": "thinking_delta", "thinking": "hmm"},
         },
     )
-    assert normalize(empty).events == []
+    event = normalize(thinking).events[0]
+    assert isinstance(event, ThinkingDelta)
+    assert event.text == "hmm"
+
+
+def test_empty_thinking_delta_is_ignored() -> None:
+    thinking = StreamEvent(
+        uuid="u",
+        session_id="s",
+        event={"type": "content_block_delta", "delta": {"type": "thinking_delta", "thinking": ""}},
+    )
     assert normalize(thinking).events == []
 
 
