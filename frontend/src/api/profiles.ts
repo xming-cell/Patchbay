@@ -128,10 +128,14 @@ export interface DoctorProbesResponse {
   sdk_version: string | null
 }
 
+const TOKEN_STORAGE_KEY = 'patchbay.local-token'
 let localToken: string | null = null
 const tokenListeners = new Set<() => void>()
 
-/** Keep the local API bearer token in memory only (ADR-021: no localStorage). */
+/**
+ * Keep the token for this tab only: memory plus sessionStorage, never localStorage
+ * (ADR-021). sessionStorage lets a refresh keep working after the router drops the hash.
+ */
 export function setLocalToken(token: string | null): void {
   const trimmed = token?.trim() ?? ''
   const next = trimmed ? trimmed : null
@@ -139,6 +143,7 @@ export function setLocalToken(token: string | null): void {
     return
   }
   localToken = next
+  storeToken(next)
   for (const listener of tokenListeners) {
     listener()
   }
@@ -149,6 +154,46 @@ export function onLocalTokenChange(listener: () => void): () => void {
   tokenListeners.add(listener)
   return () => {
     tokenListeners.delete(listener)
+  }
+}
+
+/** Capture `#token=` before the router runs; a refresh re-reads the tab copy. */
+export function bootstrapLocalToken(): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  const fromUrl = tokenFromLocation()
+  if (fromUrl) {
+    setLocalToken(fromUrl)
+    return
+  }
+  setLocalToken(readStoredToken())
+}
+
+function storeToken(token: string | null): void {
+  if (typeof window === 'undefined') {
+    return
+  }
+  try {
+    if (token) {
+      window.sessionStorage.setItem(TOKEN_STORAGE_KEY, token)
+    } else {
+      window.sessionStorage.removeItem(TOKEN_STORAGE_KEY)
+    }
+  } catch {
+    // Storage may be disabled; the in-memory token still serves this page.
+  }
+}
+
+function readStoredToken(): string | null {
+  if (typeof window === 'undefined') {
+    return null
+  }
+  try {
+    const stored = window.sessionStorage.getItem(TOKEN_STORAGE_KEY)
+    return stored?.trim() ? stored.trim() : null
+  } catch {
+    return null
   }
 }
 

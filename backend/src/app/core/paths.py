@@ -32,6 +32,11 @@ class AppPaths:
         return self.root / "runtime.json"
 
     @property
+    def lock_file(self) -> Path:
+        """Single-instance lock; the OS releases it when the process dies."""
+        return self.root / "instance.lock"
+
+    @property
     def claude_dir(self) -> Path:
         return self.root / "claude"
 

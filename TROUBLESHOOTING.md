@@ -54,3 +54,15 @@
 - **现象**：Windows 端 `POST /api/chat/sessions` 返回 502 `chat_open_failed`，message 冒号后为空；同一份代码换个不带 `--reload` 的实例就正常。cause 链是 `CLIConnectionError: Failed to start Claude Code: ` → `NotImplementedError: ''`。
 - **原因**：uvicorn ≥0.36 在 Windows 上只要 `--reload` 或 `--workers>1` 就选 `asyncio.SelectorEventLoop`（`uvicorn/loops/asyncio.py`，`config.py` 的 `use_subprocess`）；Windows 的 Selector 循环不支持子进程，`anyio.open_process` 抛的消息为空，SDK 于是包出上面那句只有冒号的错误。
 - **解决**：用 `cd backend; uv run python -m app.dev` 启动（显式给 uvicorn 一个 Proactor 工厂，热重载照常）；或去掉 `--reload`。走前者后，再遇到同类循环后端会直接返回 `chat_loop_unsupported` 并提示这条命令。
+
+### 双击 Patchbay.exe 没有任何窗口
+- **原因**：011 起入口是 `--noconsole`，启动失败不会弹黑框；异常只进日志。
+- **解决**：看 `%LOCALAPPDATA%\patchbay\logs\app.log`；常见原因是端口全占、`frontend_dist` 缺失、被 SmartScreen 拦截。把日志最后 20 行贴出来再排查。
+
+### 启动报端口被占用 / 想固定端口
+- **原因**：默认从 17420–17429 顺延找空端口；若显式设了 `PATCHBAY_PORT` 且被占，程序会直接失败，不会偷偷换端口。
+- **解决**：关掉占用进程，或换一个 `PATCHBAY_PORT` 再启动；不要同时开两个 Patchbay（命名 Mutex 会挡住第二个实例）。
+
+### 启动后浏览器没有自动打开
+- **原因**：默认浏览器关联异常，或系统策略阻止了 `start`；程序本身仍在跑。
+- **解决**：手动打开 `http://127.0.0.1:<端口>/#token=<token>`；端口和 token 在 `%LOCALAPPDATA%\patchbay\runtime.json`，日志里不会打印 token。

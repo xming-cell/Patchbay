@@ -5,6 +5,7 @@ written to runtime.json (ADR-021). The health route stays unauthenticated so the
 web shell can poll it before it has read the token.
 """
 
+import asyncio
 import os
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
@@ -12,11 +13,13 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app import static as static_site
 from app.api import chat as chat_api
 from app.api import doctor as doctor_api
 from app.api import env as env_api
 from app.api import history as history_api
 from app.api import profiles as profiles_api
+from app.api import system as system_api
 from app.api import workspaces as workspaces_api
 from app.api.health import router as health_router
 from app.core.config import settings
@@ -28,6 +31,7 @@ from app.core.local_auth import (
     write_runtime,
 )
 from app.core.paths import resolve_app_paths
+from app.core.version import __version__
 from app.services.chat import ChatService
 from app.services.history import HistoryService
 from app.services.registry import RegistryService
@@ -52,8 +56,11 @@ def _runtime_port() -> int:
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     paths = resolve_app_paths()
     paths.ensure()
-    info = new_runtime_info(port=_runtime_port())
+    port = getattr(_app.state, "default_port", None) or _runtime_port()
+    info = new_runtime_info(port=port)
     write_runtime(paths, info)
+    _app.state.runtime_info = info
+    _app.state.shutdown_event = asyncio.Event()
     history = HistoryService(paths.history_db_file)
     chat = ChatService(
         paths,
@@ -74,8 +81,10 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             clear_runtime(paths)
 
 
-def create_app() -> FastAPI:
-    app = FastAPI(title=settings.app_name, version="0.1.0", lifespan=lifespan)
+def create_app(port: int | None = None) -> FastAPI:
+    app = FastAPI(title=settings.app_name, version=__version__, lifespan=lifespan)
+    if port is not None:
+        app.state.default_port = port
     app.add_middleware(
         CORSMiddleware,
         allow_origins=settings.cors_origins,
@@ -90,6 +99,9 @@ def create_app() -> FastAPI:
     app.include_router(workspaces_api.router)
     app.include_router(doctor_api.router)
     app.include_router(env_api.router)
+    app.include_router(system_api.router)
+    # The SPA catch-all must stay last: it must never shadow an API route.
+    static_site.install_spa(app, static_site.resolve_dist_dir())
     return app
 
 

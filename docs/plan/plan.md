@@ -117,7 +117,7 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 - 线框、状态、tokens 全部在 `docs/plan/frontend-plan.md`。
 ## 9. 里程碑与任务卡
 
-已完成：**001 骨架**、**002 运行时契约**、**003 Agent SDK 常驻 spike**、**004 Tool / Profile Registry + Doctor**（2026-12-02）、**005 环境变量只读 + 原生入口**（2026-12-03）、**006 模块壳 + 左导航 + AI 工作台骨架**（2026-12-04，验收见 `specs/006-module-shell/spec.md`）。下一张：**007 SDK chat 后端 A**（003、004 下游）。
+已完成：**001–010**、**013 Windows `--reload` 子进程修复**、**014 过程区**、**011 Windows 便携包**（验收见各卡 `spec.md`）。下一步：**012 首跑向导**。
 
 | 编号 | 卡名 | 产出 / DoD | 依赖 | 预估 |
 |---|---|---|---|---|
@@ -134,9 +134,10 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 | 009 | Chat UI | 工具列表、Profile / 模型选择、消息流、tool cards、输入区、配置页、首跑状态 | 008 | 2d |
 | 010 | L3 历史 + 继续对话 | app 自有 SQLite 落盘、右上角历史、回放、继续此对话、原 Profile 快照、session 丢失降级 | 009 | 2d |
 | **M3 收口** | | | | |
-| 011 | exe + Setup + 手动 E2E | PyInstaller onedir + SDK binary、setup 向导、README、5 分钟剧本；两台机器验收 | 006、010 | 2d |
+| 011 | Windows 便携包 + 运行时加固 | PyInstaller onedir + SDK binary + 前端 dist；同源静态托管、端口避让 / 单实例、浏览器带 token、页面退出；`scripts/build_win.py`、README、`docs/release/manual-e2e.md`、体积记录；Windows 实机验收按用户要求豁免（无实机） | 006、010 | 2d |
+| 012 | 首跑向导（零安装） | 首次启动引导：识别 / 导入 Profile、填一个 key、Doctor 绿灯后进对话；无 Profile 不空白 | 011 | 1.5d |
 
-合计约 **18.5 人日**（±3），只用于排序；配置隔离、全局 AI 配置保护与历史隔离并入 002 / 003 / 004 / 007 / 008 / 009 / 010，不新增卡。
+合计约 **20 人日**（±3），只用于排序；配置隔离、全局 AI 配置保护与历史隔离并入 002 / 003 / 004 / 007 / 008 / 009 / 010，不新增卡。
 ## 10. 需求覆盖矩阵
 
 | 功能 | 落点卡 | 可观察的验收锚点 |
@@ -149,7 +150,7 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 | F-06 | 005 | User / Machine 两个 scope 正确；密钥默认打码；PATH 拆成条目 |
 | F-07 | 005 | 点按钮打开 Windows 环境变量对话框；失败回退教程 |
 | F-08 | 006 | `/ai`、`/env`、`/styleguide` 可达；工具列表只有已实现工具 |
-| F-09 | 003、004、011 | 干净 Windows 上双击 setup，无需全局 Node/Claude，Doctor 绿灯 |
+| F-09 | 003、004、011 | 解压后双击 `Patchbay.exe`（免安装 zip），无需全局 Node/Claude，Doctor 绿灯；步骤见 `docs/release/manual-e2e.md` |
 | F-10 | 011 | 朋友按剧本 5 分钟跑通一次对话，并能继续上次会话 |
 | F-17 | 002、003、004、007、009、010 | 读 `settings.json` 不写；私有 config dir / history dir；全局 AI 配置保护；配置页显示来源与 Profile |
 ## 11. 依赖顺序
@@ -170,7 +171,7 @@ Token 或 API key；user-only 设置；环境变量只读；SDK 自带 binary；
 4. 30 分钟搞不定就停，按 `AGENTS.md` 第 6 条写 `PROGRESS.md`「未决问题」。
 ## 13. 待拍板
 
-已拍板（详见 `decision-log.md`）：D-2 权限边界 ADR-020、D-3 key 存哪 ADR-014/021、D-4 打包与签名 PyInstaller（011）、
+已拍板（详见 `decision-log.md`）：D-2 权限边界 ADR-020、D-3 key 存哪 ADR-014/021、D-4 打包 PyInstaller onedir + 便携 zip；签名与自动更新延后（ADR-030）、
 D-10 数据根目录、D-11 历史保留、D-12 本地 API 安全 ADR-021、D-13 SDK 依赖与 claude.exe ADR-022、D-14 厂商策略 ADR-023。
 
 | 编号 | 问题 | 默认 | 改动影响 |

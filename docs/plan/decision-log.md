@@ -10,6 +10,7 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
 - SDK 进正式依赖，用 SDK 自带的 `claude.exe`，不要求全局 Node / Claude（ADR-022，修订 ADR-008）。
 - Provider 不绑定厂商；首跑只读识别本机已有配置；示例默认 DeepSeek（ADR-023，补充 ADR-009）。
 - 会话子进程只继承环境白名单；成本只透出不设本地阈值（ADR-025）。
+- v1 交付便携 zip：不签名、不自动更新、数据目录不变；首跑向导另开 012（ADR-030）。
 
 ## ADR-001 为什么用 uv + pnpm
 - 背景：后端与前端各有一套工具链，需要可复现的锁文件与 CI 缓存。
@@ -412,7 +413,7 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   3. 升级必须开一张卡，并照 `rules/sdk-upgrade.md` 的 8 步走，其中「黄金探测」五项缺一不可。
   4. 升上去发现 `resume` 坏了：**回滚，不改历史表结构去"修兼容"**。
   5. 不做 SDK 自动更新。设置页只做**只读展示**：当前 SDK 版本 + 自带 CLI 版本 + 上游最新版本号（可查不装）。
-     自动更新只针对 Patchbay 自身（011）。
+     自动更新只针对 Patchbay 自身（011）；v1 延后，见 ADR-030。
   6. 老会话 `resume` 失败：只读打开 + 提示「该会话由 <cli_version> 创建」，不偷偷新建（ADR-020 #7）。
 - 理由：Doctor 的价值在于测用户真实走的通道；exe 里的 binary 是打包时固化的；历史行的 `cli_version` /
   `config_root` / `cwd` 绑定了 `resume` 能力。
@@ -575,4 +576,18 @@ v5 重写日期：2026-11-29。ADR-014 起是配置隔离与前端 IA；ADR-016/
   前端 `api/history.ts`、`stores/history.ts`、`stores/chat.ts`、`stores/chatEvents.ts`、
   `views/HistoryView.vue`、`views/AiView.vue`、`components/history/*`、`router/index.ts`、
   `components/shell/AppTopbar.vue`；验收见 `specs/010-history-resume/spec.md`。
+
+## ADR-030 v1 交付：便携 zip，不签名、不自动更新、数据目录不变
+
+- 背景：011 原计划是「exe + Setup + 代码签名 + 自动更新」，但 010 收卡后功能已闭环，v1 的目标是先在干净 Windows 上跑通内部演示，而不是公开发布。安装器、签名证书、更新 feed 都会把 011 从 2 天拖成多张卡，且首跑体验还缺 012 向导；先把「能双击跑起来」交付更划算。
+- 决定：
+  1. 交付形态：PyInstaller onedir，整目录压成 Patchbay-0.1.0-win64.zip；不做 Inno Setup / MSI / MSIX，不做快捷方式与卸载登记。
+  2. 不签名：v1 内部演示接受 SmartScreen「未知发布者」提示，README 写明；ADR-020 #8 的「公开发布前必须签名」不撤销，公开发布前另开签名卡。
+  3. 不自动更新：升级 = 退出程序、用新 zip 覆盖程序目录；不做更新 feed、增量包、回滚器。ADR-024 第 5 条的「自动更新只针对 Patchbay 自身」在 v1 延后。
+  4. 数据目录不变：仍用 %LOCALAPPDATA%\patchbay；卸载 = 删除程序目录，用户数据保留；不做迁移、不自动清理。
+  5. 首跑向导不在本卡：011 只保证「双击能起、浏览器能开、页面能退出」；识别 / 导入 Profile、填 key、Doctor 绿灯的引导由 012 做。
+- 理由：v1 是「朋友按 5 分钟剧本跑通一次对话」的内部演示；安装器 / 签名 / 更新器都要额外的活动件与失败面，而它们不改变「能不能聊」这个核心验收。便携 zip 最容易在干净机器上解压即跑，也最容易回退（换回旧目录）。
+- 代价：分发靠 zip；每次启动可能看到 SmartScreen；升级要手动换目录；没有文件关联 / 开始菜单项；zip 约 400MB，下载与解压都慢。
+- 已否决：Inno Setup / MSI（要签名、卸载登记、更多活动件）；onefile（每次启动解压 400MB 到临时目录，慢且易被 AV 误报）；自动更新器（要签名 + feed + 回滚，v1 不做）；MSIX（必须签名，且打包链更重）。
+- 落地：011 的 backend/src/app/static.py、backend/src/app/launcher.py、scripts/build_win.py、README.md、docs/release/manual-e2e.md；012 首跑向导（待开）。
 

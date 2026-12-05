@@ -3,7 +3,7 @@
 本机 Claude Code 工作台：选工具和配置，在浏览器里直接对话；配置和历史都放在 Patchbay 自己的目录里。
 不写工具原生配置；Profile 只注入 Patchbay 自己的 Claude 子进程；全局 AI 配置只读，普通文件可写。
 
-> 当前状态：v7 计划已定稿，**尚未实现新功能**。仓库里目前只有 001 骨架（后端 `/api/health` + 前端首页）。
+> 当前状态：v1 功能已闭环（001–010、013、014），011 把它收成 Windows 便携包；下一步是 012 首跑向导。
 > 计划见 `docs/plan/plan.md`，决策见 `docs/plan/decision-log.md`，前端三章见 `docs/plan/frontend-plan.md`。
 
 ## v1 目标
@@ -25,8 +25,8 @@ v1 不做：写工具原生配置、OAuth/订阅登录、MCP/plugins/项目 sett
 
 - 后端：Python 3.12 + uv（`backend/`）
 - 前端：Vue 3 + Vite + pnpm（`frontend/`）
-- 运行时前置（v1 目标，不是当前骨架的要求）：Windows 10/11；Claude Code binary 随 `claude-agent-sdk` 打包，
-  不要求全局 Node/Claude。系统 CLI 只作可选覆盖。安装器尚未实现。
+- 运行时前置：Windows 10/11；Claude Code binary 随 `claude-agent-sdk` 打包，
+  不要求全局 Node/Claude。系统 CLI 只作可选覆盖。交付形态是便携 zip（见下节），不做安装器。
 
 ## 本地启动
 
@@ -34,7 +34,7 @@ v1 不做：写工具原生配置、OAuth/订阅登录、MCP/plugins/项目 sett
 # 终端 1：后端
 cd backend
 uv sync
-uv run uvicorn app.main:app --reload --port 8000
+uv run python -m app.dev
 
 # 终端 2：前端
 cd frontend
@@ -43,6 +43,29 @@ pnpm dev
 ```
 
 后端接口文档：`http://127.0.0.1:8000/docs`；前端：`http://localhost:5173`。
+
+## Windows 便携版
+
+构建只能在 Windows 上做（PyInstaller 不能交叉编译，SDK 自带的 `claude.exe` 也是 Windows 产物）：
+
+```powershell
+uv sync --group dev
+uv pip install pyinstaller        # 构建期工具，不进运行时依赖
+uv run python scripts/build_win.py
+```
+
+产出 `dist/Patchbay/Patchbay.exe`（onedir）与 `dist/Patchbay-0.1.0-win64.zip`；zip 约 400 MB，
+主要来自 SDK 自带的 `claude.exe`（约 403 MB），不是构建出错。日志在 `dist/build-win.log`。
+
+- **使用**：解压到任意目录（含空格/中文也可以），双击 `Patchbay.exe`；程序自己在 17420–17429 里找端口、
+  写 `runtime.json`，然后用 `#token=` 打开浏览器。没有黑框窗口，启动失败只进日志。
+- **未签名**：首次运行会有 SmartScreen 提示，点「更多信息 → 仍要运行」；没有代码签名（ADR-030）。
+- **数据与日志**：都在 `%LOCALAPPDATA%\patchbay`（`runtime.json`、`logs/app.log`、配置、`history.db`）；
+  程序目录和数据目录分离，整个程序目录可以删。
+- **升级**：退出 Patchbay，解压新 zip 到新目录，再双击新的 `Patchbay.exe`；数据不动，旧目录可删。
+- **卸载**：删程序目录即可；要连数据一起删，再删 `%LOCALAPPDATA%\patchbay`（不自动清理）。
+- **退出**：设置抽屉里的「退出 Patchbay」（只在打包版显示）；直接关浏览器不会停进程。
+- **5 分钟剧本**：`docs/release/manual-e2e.md`（解压→双击→发一句话→Doctor→历史继续→退出）。
 
 ## 验收
 
