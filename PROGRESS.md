@@ -5,13 +5,14 @@
 
 ## 当前状态
 - 011 Windows 便携包已完成（2026-12-05）：同源静态托管、端口避让与单实例、浏览器带 token、`/api/app/version` 与 `shutdown`、`scripts/build_win.py`；Windows 11 实机构建出 onedir 440 MiB / zip 202 MiB，跑通解压→双击→开页→退出，并修掉第二个实例弹异常对话框的锁 bug。验收记录在 `specs/011-packaging/spec.md`。
-- T7 的第 4–6 步（发消息 / Doctor / 历史继续）需要真实 API key，按用户要求未跑；剧本与结果在 `docs/release/manual-e2e.md`。
+- T7 第 4–6 步已用 API 补测：发消息与历史落库通过；Doctor 返回 `overall=fail`，Windows dev 模式同样复现（见未决问题）。剧本与结果在 `docs/release/manual-e2e.md`。
 - 最后更新：2026-12-05
 
 ## 未决问题
 - 唯一真未决：哪家国产 provider 四项跑分最高（011 后排个序，只换示例值，不动架构）。
 - 011 已在实机收口，T7/T8 已勾；余项只有第 4–6 步剧本待有 key 时补跑，不改代码。
 - 010 只做归档，不做任何删除（含手动永久删除）；单条删除/清空/永久删除留后续卡，且不做自动删除。
+- Doctor `protection` 探针始终无拒绝记录、`doctor_budget_exceeded 5 > 4`：Windows 打包版与 dev 模式都复现，非打包引入；属 009 诊断逻辑，另开卡查。
 - Windows Job Object 未实机跑（本机 WSL/Linux）：在 Windows 执行 `cd backend; uv run pytest tests/test_chat_process.py -q`，结果补进 007 的 spec。
 - 014 改断言记录：`backend/tests/test_chat_events.py` 原 `test_empty_and_non_text_deltas_are_ignored` 断言 thinking delta 不产生事件，现改为透传 `ThinkingDelta`（需求新增思考展示，属行为变更，未放宽其它断言）。
 - 005 改断言记录：`backend/tests/test_env_api.py` 的 PATH 样本 `C:\Windows;%SystemRoot%\System32;;` 实含 2 个空条目，断言从 1 改为 2——修正期望，未放宽行为。

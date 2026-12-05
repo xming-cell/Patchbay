@@ -16,7 +16,7 @@
 - [x] T4 `runtime.json` 落盘后才打开浏览器；URL 用 `#token=<urlencoded>`，token 不进查询串、不进 `app.log` / 访问日志；前端在路由初始化前把 fragment token 收进内存（刷新仍可用）；`GET /api/app/version` 需 Bearer，返回 `0.1.0` 与 `packaged` 布尔值。
 - [x] T5 打包产物用 `--noconsole` 构建；日志写 `%LOCALAPPDATA%\patchbay\logs\app.log`（轮转、UTF-8，`sys.stderr` 为 `None` 也不崩）；`POST /api/app/shutdown` 需 Bearer，返回后服务在 5s 内优雅退出、`runtime.json` 被清理、进程退出码 0；设置抽屉只在 `packaged=true` 时显示版本号与「退出 Patchbay」。
 - [x] T6 `scripts/build_win.py` 只在 Windows 运行（其它平台退出码 2 且说明原因）；依次执行前端 `pnpm build` 与 PyInstaller `--onedir --noconsole --collect-all claude_agent_sdk`，把 `frontend/dist` 作为 `frontend_dist` 打入；校验 `claude.exe` 存在且 > 300 MB、`frontend_dist/index.html` 存在，产出 `dist/Patchbay/Patchbay.exe` 与 `dist/Patchbay-0.1.0-win64.zip`；任一步失败退出非 0 并保留日志。
-- [x] T7（2026-12-05 Windows 11 实机，非干净机器）按 `docs/release/manual-e2e.md` 跑通第 1–3、7–8 步：解压→双击→浏览器带 `#token=` 打开→设置抽屉显示版本与「退出 Patchbay」→退出后进程消失、`runtime.json` 删除；第 4–6 步（发消息 / Doctor / 历史继续）需要真实 API key，按用户要求不跑。记录在第 4 节。
+- [x] T7（2026-12-05 Windows 11 实机，非干净机器）按 `docs/release/manual-e2e.md` 跑通第 1–3、7–8 步：解压→双击→浏览器带 `#token=` 打开→设置抽屉显示版本与「退出 Patchbay」→退出后进程消失、`runtime.json` 删除。第 4–6 步用 API 补测：发消息 SSE 正常（`session_started→assistant_delta→result→turn_end`，result_text=`ok`）、历史列表已落库（7 条）、Doctor 返回报告但 `overall=fail`（`protection` 无拒绝记录 + `doctor_budget_exceeded 5 > 4`；Windows dev 模式同样复现，非打包引入，属 009 诊断逻辑）。记录在第 4 节。
 - [x] T8 三项体积已实测并写进 `docs/release/manual-e2e.md`：onedir 461,409,981 B（约 440 MiB）、zip 211,937,051 B（约 202 MiB，288 条目）、其中 `claude.exe` 403,083,424 B（约 384 MiB）。不设体积上限。
 - [x] T9 README 去掉「只有 001 骨架」等过期描述，新增「Windows 便携版」：解压/双击、数据与日志目录、未签名 SmartScreen 提示、手动替换更新、卸载=删目录（数据另删）、5 分钟剧本链接；`TROUBLESHOOTING.md` 补三条打包版排查（无窗口/端口占用/浏览器没打开）。
 - [x] T10 `docs/plan/plan.md` 的 011 行改为便携打包、补 012 首跑向导行并更新合计；`docs/plan/decision-log.md` 新增 ADR-030（并给 ADR-024 第 5 条加延后注）；`PROGRESS.md` 当前状态与下一步和本卡一致。
@@ -190,7 +190,7 @@ All checks passed.
 | 日期 / 机器 | 2026-12-05 / Windows 11 家庭中文版 26200，非干净机器（已装 uv/Node） |
 | 产物路径 | `D:\MyFiles\projects\project4\dist\Patchbay\Patchbay.exe` |
 | onedir / zip / claude.exe | 440 MiB / 202 MiB / 384 MiB（字节数见 `manual-e2e.md` 第 5 节） |
-| 5 分钟剧本 | 1–3、7–8 通过；4–6 需真实 API key，未跑 |
+| 5 分钟剧本 | 1–3、7–8 通过；4–6 用 API 补测（见 `manual-e2e.md` 第 4 节） |
 | 第二次启动 / 退出 | 实机验证：第二次双击 1.4 s 内复用并退出 0，不覆盖 `runtime.json`；退出按钮 8 s 内退出 0 |
 
 ### 实机修复后复跑（2026-12-05 21:16，退出码 0，贴入后 21:17 再复跑仍为 0）
@@ -284,4 +284,97 @@ $ vitest --run
 
 All checks passed.
 ```
+
+### 补测 T7 第 4–6 步后复跑（2026-12-05 21:24，退出码 0）
+
+第 4–6 步用 API 补测（发消息 / Doctor / 历史列表）之后的完整输出。
+
+```
+
+=== guard spec ===
+
+=== guard: spec ===
+[ok] specs/011-packaging: spec.md + log.md, 27 file row(s)
+[ok] PROGRESS.md 23/30 lines
+[ok] TROUBLESHOOTING.md 14 section(s) well formed
+
+[guard] PASS
+
+=== guard scope ===
+
+=== guard: scope ===
+task card: specs/011-packaging (25 path rules)
+[ok] 3 changed file(s), all within scope
+
+[guard] PASS
+
+=== guard forbidden ===
+
+=== guard: forbidden ===
+[ok] no banned patterns in source
+
+[guard] PASS
+
+=== file map ===
+[ok] docs/plan/file-map.md: 312 row(s) from 13 card(s)
+
+=== backend lint ===
+All checks passed!
+
+=== backend format ===
+66 files already formatted
+
+=== backend types ===
+Success: no issues found in 38 source files
+
+=== backend tests ===
+........................................................................ [ 25%]
+........................................................................ [ 51%]
+...........................s............................................ [ 77%]
+..............................................................           [100%]
+277 passed, 1 skipped in 6.18s
+
+=== frontend types ===
+$ vue-tsc --build
+
+=== frontend lint ===
+$ run-s "lint:*"
+$ oxlint . --fix
+Found 0 warnings and 0 errors.
+Finished in 48ms on 70 files with 144 rules using 16 threads.
+$ eslint . --fix --cache
+
+=== frontend tests ===
+$ vitest --run
+
+ RUN  v4.1.12 /home/dev/projects/project4/frontend
+
+ ✓ src/__tests__/ToolLogo.spec.ts (1 test) 67ms
+ ✓ src/__tests__/MarkdownBody.spec.ts (1 test) 143ms
+ ✓ src/__tests__/NavRail.spec.ts (2 tests) 167ms
+ ✓ src/__tests__/StyleGuideView.spec.ts (1 test) 187ms
+ ✓ src/__tests__/ComposerBar.spec.ts (3 tests) 327ms
+ ✓ src/__tests__/WorkspacePicker.spec.ts (1 test) 192ms
+ ✓ src/__tests__/HistoryStore.spec.ts (4 tests) 114ms
+ ✓ src/__tests__/ChatStore.spec.ts (10 tests) 211ms
+ ✓ src/__tests__/ConfigDrawer.spec.ts (2 tests) 239ms
+ ✓ src/__tests__/SettingsDrawer.spec.ts (3 tests) 272ms
+ ✓ src/__tests__/ConfigView.spec.ts (6 tests) 536ms
+ ✓ src/__tests__/EnvView.spec.ts (13 tests) 469ms
+ ✓ src/__tests__/App.spec.ts (2 tests) 165ms
+ ✓ src/__tests__/HistoryView.spec.ts (3 tests) 312ms
+ ✓ src/__tests__/AiView.spec.ts (7 tests) 510ms
+ ✓ src/__tests__/TokenBootstrap.spec.ts (5 tests) 26ms
+ ✓ src/__tests__/ChatStream.spec.ts (3 tests) 14ms
+ ✓ src/__tests__/Timeline.spec.ts (6 tests) 5ms
+
+ Test Files  18 passed (18)
+      Tests  73 passed (73)
+   Start at  21:21:32
+   Duration  5.07s (transform 11.26s, setup 0ms, import 20.29s, tests 3.96s, environment 34.10s)
+
+
+All checks passed.
+```
+
 

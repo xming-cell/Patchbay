@@ -69,7 +69,7 @@ uv run --no-sync python scripts/build_win.py
 
 | 日期 | 系统版本 | 产物路径 | 步骤 1–8 | 备注 |
 |---|---|---|---|---|
-| 2026-12-05 | Windows 11 家庭中文版 26200 | `D:\MyFiles\projects\project4\dist\Patchbay\Patchbay.exe` | 1–3、7–8 pass；4–6 未跑 | 非干净机器（已装 uv/Node）；4–6 需要真实 API key，按用户要求不跑 |
+| 2026-12-05 | Windows 11 家庭中文版 26200 | `D:\MyFiles\projects\project4\dist\Patchbay\Patchbay.exe` | 1–3、7–8 pass；4–6 用 API 补测 | 非干净机器（已装 uv/Node）。4：`POST /api/chat/sessions` + `/turns` 的 SSE 为 `session_started→assistant_delta→result→turn_end`，result_text=`ok`，约 1 s；5：`POST /api/profiles/<id>/test` 返回报告，但 `overall=fail`（`protection` 无拒绝记录、`doctor_budget_exceeded 5 > 4`），Windows dev 模式同样复现，非打包引入；6：`GET /api/history` 已收录新会话 |
 
 ## 5. 体积记录（T8）
 
