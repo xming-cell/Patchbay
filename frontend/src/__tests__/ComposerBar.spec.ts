@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { mount } from '@vue/test-utils'
-import { nextTick } from 'vue'
+import { defineComponent, nextTick } from 'vue'
 
 import ComposerBar from '../components/chat/ComposerBar.vue'
 
@@ -23,19 +23,39 @@ describe('ComposerBar', () => {
     expect(wrapper.emitted('send')).toHaveLength(1)
   })
 
-  it('inserts @ at the caret', async () => {
+  it('opens the file picker and inserts the picked path at the caret', async () => {
     const wrapper = mount(ComposerBar, {
-      props: { modelValue: 'hello', canSend: true },
+      props: { modelValue: 'hello', canSend: true, workspace: '/work/app' },
       attachTo: document.body,
+      global: {
+        stubs: {
+          FilePicker: defineComponent({
+            name: 'FilePicker',
+            props: { open: Boolean, root: String },
+            emits: ['pick', 'close'],
+            template:
+              '<button v-if="open" class="stub-pick" @click="$emit(\'pick\', \'src/a.ts\')">pick</button>',
+          }),
+        },
+      },
     })
     const textarea = wrapper.get('textarea').element as HTMLTextAreaElement
-    textarea.setSelectionRange(2, 2)
+    textarea.setSelectionRange(5, 5)
 
-    await wrapper.get('button[title="在光标处插入 @ 文件引用"]').trigger('click')
+    await wrapper.get('button[title="插入 @ 文件引用"]').trigger('click')
+    await wrapper.get('.stub-pick').trigger('click')
     await nextTick()
 
-    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['he@llo'])
+    expect(wrapper.emitted('update:modelValue')?.[0]).toEqual(['hello@src/a.ts '])
     expect(document.activeElement).toBe(textarea)
+  })
+
+  it('disables the reference button without a workspace', () => {
+    const wrapper = mount(ComposerBar, {
+      props: { modelValue: '', canSend: true },
+    })
+
+    expect(wrapper.get('button[title="插入 @ 文件引用"]').attributes('disabled')).toBeDefined()
   })
 
   it('turns the send button into stop while streaming', async () => {

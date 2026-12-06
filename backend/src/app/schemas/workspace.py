@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict
 
 
 class WorkspaceEntry(BaseModel):
-    """One child directory of the browsed path."""
+    """One child directory or file of the browsed path."""
 
     model_config = ConfigDict(extra="forbid")
 
     name: str
     path: str
+    kind: Literal["dir", "file"] = "dir"
 
 
 class WorkspaceShortcut(BaseModel):

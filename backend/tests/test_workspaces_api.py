@@ -21,8 +21,10 @@ class WorkspaceApi:
     headers: dict[str, str]
     home: Path
 
-    def listing(self, path: str | None = None) -> httpx.Response:
-        params = {} if path is None else {"path": path}
+    def listing(self, path: str | None = None, *, include_files: bool = False) -> httpx.Response:
+        params: dict[str, str | bool] = {} if path is None else {"path": path}
+        if include_files:
+            params["include_files"] = "true"
         return self.client.get("/api/workspaces", params=params, headers=self.headers)
 
 
@@ -75,6 +77,35 @@ def test_default_listing_uses_home_and_only_lists_directories(
     shortcuts = {shortcut["path"] for shortcut in body["shortcuts"]}
     assert str(home.resolve()) in shortcuts
     assert any(shortcut["path"] == str(Path(home.anchor)) for shortcut in body["shortcuts"])
+
+
+def test_include_files_appends_files_after_directories(workspace_api: WorkspaceApi) -> None:
+    home = workspace_api.home
+    (home / "alpha").mkdir()
+    (home / "zeta").mkdir()
+    (home / "notes.txt").write_text("not a directory", encoding="utf-8")
+    (home / "README.md").write_text("readme", encoding="utf-8")
+
+    response = workspace_api.listing(include_files=True)
+    assert response.status_code == 200
+    entries = [(entry["name"], entry["kind"]) for entry in response.json()["entries"]]
+    assert entries == [
+        ("alpha", "dir"),
+        ("zeta", "dir"),
+        ("notes.txt", "file"),
+        ("README.md", "file"),
+    ]
+    paths = [entry["path"] for entry in response.json()["entries"]]
+    assert all(path.startswith(str(home.resolve())) for path in paths)
+
+
+def test_files_stay_hidden_without_include_files(workspace_api: WorkspaceApi) -> None:
+    home = workspace_api.home
+    (home / "alpha").mkdir()
+    (home / "notes.txt").write_text("not a directory", encoding="utf-8")
+
+    body = workspace_api.listing().json()
+    assert [(entry["name"], entry["kind"]) for entry in body["entries"]] == [("alpha", "dir")]
 
 
 def test_nested_directory_reports_its_parent(workspace_api: WorkspaceApi) -> None:

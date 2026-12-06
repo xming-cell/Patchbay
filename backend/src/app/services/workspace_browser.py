@@ -42,7 +42,9 @@ class WorkspaceBrowser:
     def home(self) -> Path:
         return self._home
 
-    def list_directory(self, path: str | None = None) -> WorkspaceListing:
+    def list_directory(
+        self, path: str | None = None, *, include_files: bool = False
+    ) -> WorkspaceListing:
         target = self._resolve(path)
         if not _is_directory(target):
             raise AppError(
@@ -68,12 +70,15 @@ class WorkspaceBrowser:
         entries: list[WorkspaceEntry] = []
         for child in children:
             try:
-                if not child.is_dir():
-                    continue
+                is_dir = child.is_dir()
+                is_file = child.is_file()
             except OSError:
                 continue
-            entries.append(WorkspaceEntry(name=child.name, path=str(child)))
-        entries.sort(key=lambda entry: entry.name.casefold())
+            if is_dir:
+                entries.append(WorkspaceEntry(name=child.name, path=str(child), kind="dir"))
+            elif include_files and is_file:
+                entries.append(WorkspaceEntry(name=child.name, path=str(child), kind="file"))
+        entries.sort(key=lambda entry: (entry.kind != "dir", entry.name.casefold()))
 
         return WorkspaceListing(
             path=str(target),

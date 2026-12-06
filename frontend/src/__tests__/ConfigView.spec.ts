@@ -194,6 +194,47 @@ describe('ConfigView', () => {
     expect(wrapper.text()).not.toContain('sk-live-secret')
   })
 
+  it('follows the auth kind with the credential label and hides it for none', async () => {
+    const calls: RecordedCall[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const call = record(input, init)
+        calls.push(call)
+        if (call.method === 'POST') {
+          return makeResponse(makeProfile({ id: 'p9' }))
+        }
+        return makeResponse([])
+      }),
+    )
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="create-profile"]').trigger('click')
+    expect(wrapper.text()).toContain('Token')
+    expect(wrapper.find('[data-testid="field-secret"]').attributes('placeholder')).toBe(
+      '粘贴 Bearer token',
+    )
+
+    await wrapper.find('[data-testid="field-auth-kind"]').setValue('api_key')
+    expect(wrapper.text()).toContain('API Key')
+    expect(wrapper.find('[data-testid="field-secret"]').attributes('placeholder')).toBe(
+      '粘贴 API Key',
+    )
+
+    await wrapper.find('[data-testid="field-secret"]').setValue('sk-live')
+    await wrapper.find('[data-testid="field-auth-kind"]').setValue('none')
+    expect(wrapper.find('[data-testid="field-secret"]').exists()).toBe(false)
+
+    await wrapper.find('[data-testid="profile-editor"]').trigger('submit')
+    await flushPromises()
+
+    const post = calls.find((call) => call.method === 'POST')
+    expect(post?.body?.auth_kind).toBe('none')
+    expect(Object.prototype.hasOwnProperty.call(post?.body ?? {}, 'secret')).toBe(false)
+  })
+
   it('shows the doctor result after testing one profile', async () => {
     const calls: RecordedCall[] = []
     vi.stubGlobal(

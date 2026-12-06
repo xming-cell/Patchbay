@@ -2,11 +2,13 @@
 import { nextTick, ref } from 'vue'
 import { ArrowUp, Paperclip, Square } from 'lucide-vue-next'
 import Button from '../ui/Button.vue'
+import FilePicker from './FilePicker.vue'
 
 const props = withDefaults(
   defineProps<{
     modelValue: string
     disabled?: boolean
+    workspace?: string | null
     canSend?: boolean
     streaming?: boolean
     stopping?: boolean
@@ -14,6 +16,7 @@ const props = withDefaults(
   }>(),
   {
     disabled: false,
+    workspace: null,
     canSend: false,
     streaming: false,
     stopping: false,
@@ -28,22 +31,32 @@ const emit = defineEmits<{
 }>()
 
 const textarea = ref<HTMLTextAreaElement | null>(null)
+const pickerOpen = ref(false)
 
 function onInput(event: Event): void {
   const target = event.target as HTMLTextAreaElement | null
   emit('update:modelValue', target?.value ?? '')
 }
 
-function insertReference(): void {
+function openPicker(): void {
+  if (props.disabled || props.streaming || !props.workspace) {
+    return
+  }
+  pickerOpen.value = true
+}
+
+function insertReference(relativePath: string): void {
   const element = textarea.value
   const value = props.modelValue
   const start = element?.selectionStart ?? value.length
   const end = element?.selectionEnd ?? value.length
-  const next = value.slice(0, start) + '@' + value.slice(end)
-  emit('update:modelValue', next)
+  const snippet = '@' + relativePath
+  const insertion = /^\s/.test(value.slice(end)) ? snippet : snippet + ' '
+  emit('update:modelValue', value.slice(0, start) + insertion + value.slice(end))
+  const caret = start + insertion.length
   void nextTick(() => {
     element?.focus()
-    element?.setSelectionRange(start + 1, start + 1)
+    element?.setSelectionRange(caret, caret)
   })
 }
 
@@ -89,9 +102,9 @@ function onSubmit(): void {
     <div class="composer-bar">
       <Button
         variant="ghost"
-        :disabled="disabled || streaming"
-        title="在光标处插入 @ 文件引用"
-        @click="insertReference"
+        :disabled="disabled || streaming || !workspace"
+        title="插入 @ 文件引用"
+        @click="openPicker"
       >
         <Paperclip :size="16" />
         <span>@文件</span>
@@ -111,6 +124,12 @@ function onSubmit(): void {
       </Button>
     </div>
   </form>
+  <FilePicker
+    :open="pickerOpen"
+    :root="workspace ?? null"
+    @close="pickerOpen = false"
+    @pick="insertReference"
+  />
 </template>
 
 <style scoped>

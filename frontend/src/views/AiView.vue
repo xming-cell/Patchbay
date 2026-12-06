@@ -259,6 +259,7 @@ function onSelectEffort(value: EffortLevel | null): void {
         <ComposerBar
           v-model="composerText"
           :disabled="composerDisabled"
+          :workspace="workspaces.current"
           :can-send="canSend"
           :streaming="chat.streaming"
           :stopping="chat.stopping"

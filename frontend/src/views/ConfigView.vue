@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 
 import {
   getLocalToken,
@@ -48,6 +48,18 @@ const form = reactive<EditorForm>({
   secret: '',
   clear_secret: false,
   is_default: false,
+})
+
+const needsCredential = computed(() => form.auth_kind !== 'none')
+const credentialLabel = computed(() => (form.auth_kind === 'api_key' ? 'API Key' : 'Token'))
+const secretPlaceholder = computed(() => {
+  if (editingProfile.value?.has_secret === true) {
+    return '已保存，留空不修改'
+  }
+  if (editingId.value !== null) {
+    return '未保存'
+  }
+  return credentialLabel.value === 'API Key' ? '粘贴 API Key' : '粘贴 Bearer token'
 })
 
 const tokenReady = ref(getLocalToken() !== null)
@@ -141,7 +153,7 @@ async function save(): Promise<void> {
     effort: form.effort === '' ? null : (form.effort as EffortLevel),
     is_default: form.is_default,
   }
-  const secret = form.secret.trim() === '' ? null : form.secret
+  const secret = needsCredential.value && form.secret.trim() !== '' ? form.secret : null
 
   if (editingId.value !== null) {
     const payload: ProfileUpdatePayload = { ...payloadBase }
@@ -370,25 +382,19 @@ onMounted(() => {
             <option value="none">无鉴权</option>
           </select>
         </label>
-        <label class="field">
-          Token
+        <label v-if="needsCredential" class="field">
+          {{ credentialLabel }}
           <input
             v-model="form.secret"
             data-testid="field-secret"
             type="password"
             autocomplete="off"
-            :placeholder="
-              editingProfile?.has_secret === true
-                ? '已保存，留空不修改'
-                : editingId === null
-                  ? '可留空'
-                  : '未保存'
-            "
+            :placeholder="secretPlaceholder"
           />
         </label>
       </div>
-      <label v-if="editingProfile?.has_secret === true" class="checkbox">
-        <input v-model="form.clear_secret" type="checkbox" /> 清除已保存的 token
+      <label v-if="needsCredential && editingProfile?.has_secret === true" class="checkbox">
+        <input v-model="form.clear_secret" type="checkbox" /> 清除已保存的凭据
       </label>
       <label class="checkbox">
         <input v-model="form.is_default" type="checkbox" /> 设为默认

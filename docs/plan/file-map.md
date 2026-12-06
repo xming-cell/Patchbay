@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 14 张卡、319 行。
+> 覆盖 15 张卡、336 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -26,6 +26,7 @@
 | PROGRESS.md | 012 | 修改 | 当前状态换成 012 修 CI 红，未决问题补测试改动记录 |
 | PROGRESS.md | 013 | 修改 | 当前状态换成 013 这一条 |
 | PROGRESS.md | 014 | 修改 | 当前状态换成 014，补改断言记录 |
+| PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
 | README.md | 011 | 修改 | 便携版启动、数据/日志、SmartScreen、更新、剧本链接 |
@@ -47,6 +48,7 @@
 | backend/src/app/api/profiles.py | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
 | backend/src/app/api/system.py | 011 | 新建 | `GET /api/app/version` 与 `POST /api/app/shutdown` |
 | backend/src/app/api/workspaces.py | 009 | 新建 | 工作区目录浏览的 HTTP 入口 |
+| backend/src/app/api/workspaces.py | 023 | 修改 | 新增 include_files 查询参数并透传 |
 | backend/src/app/core/config.py | 001 | 新建 | 应用配置读取 |
 | backend/src/app/core/config.py | 004 | 新建 | 应用设置里加数据根与 CC Switch DB 路径 |
 | backend/src/app/core/errors.py | 004 | 新建 | `AppError` + 全局 handler（rules/backend 要求的第一次建） |
@@ -80,6 +82,7 @@
 | backend/src/app/schemas/history.py | 010 | 新建 | 历史列表/详情/消息/归档响应的 Pydantic 模型 |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
 | backend/src/app/schemas/workspace.py | 009 | 新建 | 目录、父级、快捷入口的响应模型 |
+| backend/src/app/schemas/workspace.py | 023 | 修改 | 条目增加 kind（dir/file），默认 dir 保持 009 兼容 |
 | backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |
 | backend/src/app/services/chat.py | 007 | 新建 | ChatService：会话打开/发送/关闭、每会话 client 与锁 |
 | backend/src/app/services/chat.py | 008 | 修改 | interrupt、resume、空闲回收、容量与断开清理 |
@@ -99,6 +102,7 @@
 | backend/src/app/services/resolver.py | 007 | 修改 | 继承环境改为白名单 |
 | backend/src/app/services/resolver.py | 009 | 修改 | 环境变量按 model / effort 覆盖值注入 |
 | backend/src/app/services/workspace_browser.py | 009 | 新建 | 列子目录、父级、快捷入口与错误归一 |
+| backend/src/app/services/workspace_browser.py | 023 | 修改 | list_directory 支持 include_files，目录在前、同类按 casefold 排序 |
 | backend/src/app/static.py | 011 | 新建 | 前端 `dist` 解析、SPA fallback、缓存头与防穿越 |
 | backend/tests/support.py | 005 | 新建 | 两个测试文件共用的 FakeEnvSource（可注入读失败 / 拉起失败） |
 | backend/tests/support.py | 008 | 修改 | 抽出可复用的 fake registry / client / 消息构造器 |
@@ -137,6 +141,7 @@
 | backend/tests/test_secrets.py | 004 | 新建 | Credential Manager 存取删（Windows 外 skip 不用 `.skip` 装饰器） |
 | backend/tests/test_static.py | 011 | 新建 | 静态托管、SPA fallback、API 隔离、缺 dist 的测试 |
 | backend/tests/test_workspaces_api.py | 009 | 新建 | 工作区 API 的正常、非法、权限与 token 用例 |
+| backend/tests/test_workspaces_api.py | 023 | 修改 | 覆盖 include_files 的文件/目录/排序与默认隐藏 |
 | backend/uv.lock | 001 | 新建 | 依赖锁文件 |
 | backend/uv.lock | 004 | 修改 | 锁 SDK 版本与自带 binary |
 | docs/guides/env-vars.md | 005 | 新建 | 环境变量修改教程：备份、系统对话框步骤、生效范围、PATH 风险 |
@@ -161,6 +166,7 @@
 | docs/plan/file-map.md | 012 | 修改 | `map.py` 自动重建（316 → 317 行） |
 | docs/plan/file-map.md | 013 | 修改 | map.py 自动重建（本卡新增的 7 行） |
 | docs/plan/file-map.md | 014 | 修改 | map.py 自动重建 |
+| docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |
@@ -195,9 +201,12 @@
 | frontend/src/__tests__/ChatStore.spec.ts | 014 | 修改 | thinking 事件落库断言 |
 | frontend/src/__tests__/ChatStream.spec.ts | 009 | 新建 | SSE 分帧、CRLF、坏 JSON、401 与提前结束 cancel |
 | frontend/src/__tests__/ComposerBar.spec.ts | 009 | 新建 | 发送键、锁定态与 @ 插入 |
+| frontend/src/__tests__/ComposerBar.spec.ts | 023 | 修改 | 新行为：打开选择器并插入 `@src/a.ts `；无工作区时按钮禁用 |
 | frontend/src/__tests__/ConfigDrawer.spec.ts | 006 | 新建 | 抽屉打开 / 关闭、2.2 内容 |
 | frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
+| frontend/src/__tests__/ConfigView.spec.ts | 023 | 修改 | 标签切换、无鉴权隐藏、无鉴权保存不带 secret |
 | frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |
+| frontend/src/__tests__/FilePicker.spec.ts | 023 | 新建 | 列表、过滤、下钻、相对路径、根目录上级禁用 |
 | frontend/src/__tests__/HistoryStore.spec.ts | 010 | 新建 | 筛选、归档幂等、恢复失败状态 |
 | frontend/src/__tests__/HistoryView.spec.ts | 010 | 新建 | 列表/空态/归档/只读降级/继续跳转 |
 | frontend/src/__tests__/MarkdownBody.spec.ts | 009 | 新建 | Markdown 渲染与 XSS 清洗 |
@@ -219,10 +228,13 @@
 | frontend/src/api/profiles.ts | 009 | 修改 | 导出 authHeaders，供 chat API 复用 |
 | frontend/src/api/profiles.ts | 011 | 修改 | 启动时抓取 fragment token 的导出函数 |
 | frontend/src/api/workspaces.ts | 009 | 新建 | 工作区列表请求 |
+| frontend/src/api/workspaces.ts | 023 | 修改 | 条目 kind 与 listWorkspaces(includeFiles) 参数 |
 | frontend/src/assets/logos/claude.svg | 006 | 新建 | 本地单色工具 logo |
 | frontend/src/components/chat/ChatBanner.vue | 009 | 新建 | 错误 / 提示横幅 |
 | frontend/src/components/chat/ChatEmpty.vue | 009 | 新建 | 未选工作区与首条消息前的空态 |
 | frontend/src/components/chat/ComposerBar.vue | 009 | 新建 | 输入、发送 / 停止 / 重试与锁定态 |
+| frontend/src/components/chat/ComposerBar.vue | 023 | 修改 | @文件 按钮改为打开选择器并插入 `@相对路径`；无工作区/禁用/流式时禁用 |
+| frontend/src/components/chat/FilePicker.vue | 023 | 新建 | 工作区根内浏览目录/文件、过滤、发出相对根的正斜杠路径 |
 | frontend/src/components/chat/MarkdownBody.vue | 009 | 新建 | marked + DOMPurify 的助手消息渲染 |
 | frontend/src/components/chat/MessageBubble.vue | 009 | 新建 | 用户 / 助手消息与工具卡片容器 |
 | frontend/src/components/chat/MessageList.vue | 009 | 新建 | 消息列表与自动滚动 |
@@ -278,8 +290,10 @@
 | frontend/src/views/AiView.vue | 009 | 修改 | 组装空态、消息区、输入区与弹窗；发送即清空输入框，打开失败时恢复原文 |
 | frontend/src/views/AiView.vue | 010 | 改 | 恢复横幅、刷新自动回填、新对话清理活动 id |
 | frontend/src/views/AiView.vue | 014 | 修改 | 把 streaming 传给列表驱动 live 模式 |
+| frontend/src/views/AiView.vue | 023 | 修改 | 把当前工作区传给 ComposerBar |
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
 | frontend/src/views/ConfigView.vue | 006 | 修改 | 改成配置抽屉内容，按 frontend-plan 2.2 重排 |
+| frontend/src/views/ConfigView.vue | 023 | 修改 | 凭据 label/占位符随鉴权方式变化，无鉴权隐藏且不提交 secret |
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |
 | frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |
 | frontend/src/views/HistoryView.vue | 010 | 新建 | `/history` 页面：列表 + 只读回放 + 归档切换 |
@@ -314,6 +328,8 @@
 | specs/009-chat-ui/spec.md | 009 | 新建 | 本卡需求、边界与验收 |
 | specs/010-history-resume/log.md | 010 | 新建 | 本文件地图与本卡消耗 |
 | specs/010-history-resume/spec.md | 010 | 新建 | 本卡 DoD、范围、边界、不做 |
+| specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |
+| specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
 | specs/CURRENT | 004 | 修改 | 指向 004 |
 | specs/CURRENT | 005 | 修改 | 指向 005 |
@@ -325,3 +341,4 @@
 | specs/CURRENT | 011 | 修改 | 指向 011 |
 | specs/CURRENT | 012 | 修改 | 指向 012 |
 | specs/CURRENT | 014 | 修改 | 指向 014 |
+| specs/CURRENT | 023 | 修改 | 指向 023 |

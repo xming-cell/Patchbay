@@ -31,5 +31,6 @@ BrowserDep = Annotated[WorkspaceBrowser, Depends(get_workspace_browser)]
 def list_workspace(
     browser: BrowserDep,
     path: str | None = Query(default=None),
+    include_files: bool = Query(default=False),
 ) -> WorkspaceListing:
-    return browser.list_directory(path)
+    return browser.list_directory(path, include_files=include_files)
