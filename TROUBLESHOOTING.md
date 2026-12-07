@@ -81,3 +81,13 @@
 - **现象**：GitHub Actions 里 `ubuntu-latest` / `macos-15-intel` 绿，`windows-latest` 在 `backend types` 步红，报 `src\app\launcher.py:135: error: Module has no attribute "flock"  [attr-defined]`（`LOCK_EX` / `LOCK_NB` / `LOCK_UN` 同样，共 5 条）。
 - **原因**：`InstanceLock` 用 `os.name == "nt"` 分流，POSIX 分支写成 `import fcntl`。mypy 在 win32 目标下能解析到 typeshed 的 `fcntl`，但它的全部定义都压在 `sys.platform != "win32"` 守卫里，于是每个属性都成了 `attr-defined`；`os.name` 不是 mypy 能静态折叠的条件，两个分支都会被检查。本地一直在 WSL 跑 `check.py`（platform=linux），所以没暴露。
 - **解决**：POSIX 分支改用 `fcntl = importlib.import_module("fcntl")`，与既有 `msvcrt` 分支对称；`scripts/check.py` 另加「异平台类型」步骤（Windows 跑 `mypy --platform linux`，其它平台跑 `--platform win32`），这类错误以后在任一平台验收都能拦住。自检：`cd backend; uv run mypy --platform win32 src`。
+
+### Windows 上启动停在 Waiting for application startup. 且 CPU 占满一个核
+- **现象**：`uv run python -m app.dev`（或裸 uvicorn）日志停在 `INFO: Waiting for application startup.`，进程吃到 100% CPU，`%LOCALAPPDATA%\patchbay\runtime.json` 一直不出现，前端所有 `/api` 都是 401。
+- **原因**：这台机器对 `python.exe` 的写入被策略拦住（受控文件夹/文件保护一类；同样的路径 PowerShell 能写，python 报 `PermissionError [WinError 5]`）。`paths.write_text_atomic` 原来走 `tempfile.mkstemp`，而 Python 3.12 的 `_mkstemp_inner` 对 `PermissionError` 是 `continue` 重试，要空转 32767 次才抛 `FileNotFoundError`，所以表现成卡死而不是报错。
+- **解决**：017c 起 `write_text_atomic` / `AppPaths.ensure()` 第一次打开失败就抛 `DataRootError`，消息里带目录和 `PATCHBAY_HOME` 提示；Windows 默认根不可写时自动回落到仓库内 `.patchbay-data`（已在 .gitignore）。也可以显式指定 `$env:PATCHBAY_HOME="D:\MyFiles\projects\project4\.patchbay-data"`。验证：`Get-Content "$env:LOCALAPPDATA\patchbay\runtime.json"`（或回落目录里同名文件），`port` 与 `token` 都在里面。
+
+### runtime.json 里的 port 与实际监听端口不一致
+- **现象**：后端日志显示 `Uvicorn running on http://127.0.0.1:8000`，runtime.json 里却是 `"port":17420`，前端代理到 8000 正常但 launcher 打开的地址打不开。
+- **原因**：`app/dev.py` 原来只把端口给了 uvicorn，没有设 `PATCHBAY_PORT`；`app/main.py` 的 lifespan 读 `PATCHBAY_PORT`，缺省写 `DEFAULT_PORT = 17420`。
+- **解决**：017c 起 `dev.py` 启动时把 `PATCHBAY_PORT` 设成实际监听端口；自己手起 uvicorn 时记得同时设 `$env:PATCHBAY_PORT`。

@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 20 张卡、412 行。
+> 覆盖 21 张卡、426 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -11,6 +11,7 @@
 | .github/workflows/ci.yml | 001 | 新建 | 三平台 CI：后端 lint / 类型 / 测试 + 前端类型 / lint / 测试 |  |
 | .github/workflows/ci.yml | 004 | 修改 | CI matrix：macos-latest → macos-15-intel（macOS arm64 runner 容量；macos-13 已退役） |  |
 | .gitignore | 001 | 新建 | 忽略 `.venv` / `node_modules` / `*.db` / `.env` |  |
+| .gitignore | 017c | 修改 | 收编本地数据与 Windows 本地文件 | 末尾「本地数据」段 |
 | AGENTS.md | 001 | 新建 | 硬性约定：命令、读取顺序、开卡/收卡、零例外 |  |
 | AGENTS.md | 013 | 修改 | 起服务命令改成 uv run python -m app.dev |  |
 | AGENTS.md | 017b | 改 | 命令表、开卡步骤、文档职责同步 | 命令表 8-10、开卡 22-28、职责表 44-52 |
@@ -41,6 +42,7 @@
 | TROUBLESHOOTING.md | 011 | 修改 | 补无窗口/端口占用/浏览器没打开三条 |  |
 | TROUBLESHOOTING.md | 012 | 修改 | 记录 CI windows-latest 的 `Module has no attribute "flock"` 现象与解法 |  |
 | TROUBLESHOOTING.md | 013 | 修改 | 记录现象 → 原因 → 解决 |  |
+| TROUBLESHOOTING.md | 017c | 修改 | Windows 卡启动 / 端口不一致两条 | 文末两节 |
 | backend/patchbay_entry.py | 011 | 新建 | PyInstaller / 开发模式共用的启动入口 |  |
 | backend/pyproject.toml | 001 | 新建 | 后端依赖与 ruff / mypy / pytest 配置 |  |
 | backend/pyproject.toml | 004 | 修改 | 加 `claude-agent-sdk==0.2.189`（Doctor 用） |  |
@@ -66,8 +68,10 @@
 | backend/src/app/core/paths.py | 004 | 新建 | `%LOCALAPPDATA%\patchbay` 根目录、`PATCHBAY_HOME` 覆盖、私有 `claude` 目录 |  |
 | backend/src/app/core/paths.py | 010 | 改 | 增加 `history_dir` 与 `history_db`，并在 `ensure()` 建目录 |  |
 | backend/src/app/core/paths.py | 011 | 修改 | 单实例锁文件等新增路径 |  |
+| backend/src/app/core/paths.py | 017c | 修改 | 目录不可写时快速失败 + Windows 数据根回落 | `DataRootError` / `_probe_writable` / `choose_windows_root` / `write_text_atomic` / `ensure` |
 | backend/src/app/core/version.py | 011 | 新建 | `__version__` 单一来源与 `is_frozen()` |  |
 | backend/src/app/dev.py | 013 | 新建 | 开发启动器：给 uvicorn 一个 Proactor 工厂，Windows 上 --reload 也能起子进程 |  |
+| backend/src/app/dev.py | 017c | 修改 | dev 端口写进环境，runtime.json 端口与实际一致 | `main()` 里 uvicorn.run 之前 |
 | backend/src/app/launcher.py | 011 | 新建 | 单实例、端口避让、日志、起 uvicorn、开浏览器 |  |
 | backend/src/app/launcher.py | 012 | 修改 | POSIX 分支改用 `importlib.import_module("fcntl")`，与 msvcrt 分支对称，绕开 win32 下 typeshed 的属性守卫 |  |
 | backend/src/app/main.py | 001 | 新建 | FastAPI 应用入口，挂载 `/api` 路由 |  |
@@ -151,11 +155,13 @@
 | backend/tests/test_history_service.py | 010 | 新建 | 快照、用户消息即时落盘、turn_end 合并、遗留状态 |  |
 | backend/tests/test_launcher.py | 011 | 新建 | 端口选择、单实例锁、浏览器等待、显式端口失败 |  |
 | backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |  |
+| backend/tests/test_paths.py | 017c | 新建 | 原子写、不可写报错、回落三情形 | `test_write_text_atomic_*` / `test_choose_windows_root_*`（7 例） |
 | backend/tests/test_port_risk.py | 017 | 新建 | 判定表逐条用例 |  |
 | backend/tests/test_ports_api.py | 016 | 新建 | 假探针覆盖排序、受限行、空列表、探针失败 503、未授权 401 |  |
 | backend/tests/test_ports_api.py | 017 | 修改 | 新字段、kill 的 403 / 409 / 200 / 幂等 / 401 |  |
 | backend/tests/test_ports_probe.py | 016 | 新建 | 真实 socket 集成：TCP listen / UDP bind 能被探针看到，pid 正确 |  |
 | backend/tests/test_ports_probe.py | 017 | 修改 | 真实子进程监听 → 详情字段 → 结束 → 端口消失 |  |
+| backend/tests/test_ports_probe.py | 017c | 修改 | 用户名断言用 bare_user 归一 | `test_row_carries_the_fields_the_drawer_shows` |
 | backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例、错误体形状、T11 只读来源 SHA256 回归 |  |
 | backend/tests/test_registry.py | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |  |
 | backend/tests/test_resolver.py | 004 | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |  |
@@ -170,6 +176,7 @@
 | backend/uv.lock | 016 | 修改 | 依赖锁同步 |  |
 | docs/guides/env-vars.md | 005 | 新建 | 环境变量修改教程：备份、系统对话框步骤、生效范围、PATH 风险 |  |
 | docs/guides/scaffold.md | 017b | 新建 | 骨架文档优化版（代码块与仓库同步） | §3.1-§3.3、§4.5/§4.6/§4.11/§4.16、§6 |
+| docs/guides/windows-runbook.md | 017c | 新建 | WSL→Windows 同步与起服务全流程 | 全文六步 |
 | docs/plan/decision-log.md | 001 | 新建 | ADR 决策日志 |  |
 | docs/plan/decision-log.md | 002 | 修改 | ADR-019 CLI 契约 + ADR-020 v7 运行时边界 |  |
 | docs/plan/decision-log.md | 003 | 修改 | 如实测需要，补 ADR-020 备注 |  |
@@ -256,6 +263,7 @@
 | frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |  |
 | frontend/src/__tests__/Timeline.spec.ts | 014 | 新建 | 分组与答案选择的单测 |  |
 | frontend/src/__tests__/TokenBootstrap.spec.ts | 011 | 新建 | fragment token 在路由前进入内存 |  |
+| frontend/src/__tests__/TokenGate.spec.ts | 017c | 新建 | 粘贴框与 401 清 token 的三条行为 | 三个用例 |
 | frontend/src/__tests__/ToolLogo.spec.ts | 006 | 新建 | logo 加载失败回退 monogram |  |
 | frontend/src/__tests__/WorkspacePicker.spec.ts | 009 | 新建 | 浏览、父级、最近工作区与选择 |  |
 | frontend/src/api/app.ts | 011 | 新建 | `/api/app/version` 与 `shutdown` 的前端调用 |  |
@@ -263,6 +271,7 @@
 | frontend/src/api/chat.ts | 010 | 改 | open 请求增加 `history_id`，错误归一 |  |
 | frontend/src/api/chat.ts | 014 | 修改 | ThinkingDeltaEvent 类型 |  |
 | frontend/src/api/client.ts | 001 | 新建 | 统一请求封装与 `ApiError` 归一 |  |
+| frontend/src/api/client.ts | 017c | 修改 | 401 时清 token 并标记未授权 | `requestJson` 的 `!response.ok` 分支 |
 | frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |  |
 | frontend/src/api/history.ts | 010 | 新建 | 历史列表/详情/归档/取消归档的 fetch 封装 |  |
 | frontend/src/api/ports.ts | 016 | 新建 | `/api/ports` 的类型与调用，错误归一为 ApiError |  |
@@ -270,6 +279,7 @@
 | frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |  |
 | frontend/src/api/profiles.ts | 009 | 修改 | 导出 authHeaders，供 chat API 复用 |  |
 | frontend/src/api/profiles.ts | 011 | 修改 | 启动时抓取 fragment token 的导出函数 |  |
+| frontend/src/api/session.ts | 017c | 新建 | 401 的全局状态与订阅 | `markUnauthorized` / `onUnauthorizedChange` |
 | frontend/src/api/workspaces.ts | 009 | 新建 | 工作区列表请求 |  |
 | frontend/src/api/workspaces.ts | 023 | 修改 | 条目 kind 与 listWorkspaces(includeFiles) 参数 |  |
 | frontend/src/assets/logos/claude.svg | 006 | 新建 | 本地单色工具 logo |  |
@@ -305,11 +315,13 @@
 | frontend/src/components/settings/SettingsDrawer.vue | 006 | 新建 | 偏好设置占位抽屉 |  |
 | frontend/src/components/settings/SettingsDrawer.vue | 011 | 修改 | 显示版本号与「退出 Patchbay」 |  |
 | frontend/src/components/shell/AppShell.vue | 006 | 新建 | rail + 主内容布局 |  |
+| frontend/src/components/shell/AppShell.vue | 017c | 修改 | 未授权时用 TokenGate 顶掉 RouterView | 模板 `shell-main`、`unlock()`、`epoch` |
 | frontend/src/components/shell/AppTopbar.vue | 006 | 新建 | AI 顶栏：工具 / Profile / 模型 / 动作 |  |
 | frontend/src/components/shell/AppTopbar.vue | 009 | 修改 | 显示工作区、启用新建、历史仍禁用 |  |
 | frontend/src/components/shell/AppTopbar.vue | 010 | 改 | 启用 History 按钮并跳转 `/history` |  |
 | frontend/src/components/shell/NavRail.vue | 006 | 新建 | 56 / 200 左导航与设置入口 |  |
 | frontend/src/components/shell/NavRail.vue | 016 | 修改 | rail 从 2 项扩到 5 项 |  |
+| frontend/src/components/shell/TokenGate.vue | 017c | 新建 | 粘贴 token 的最小表单 | `submit()` |
 | frontend/src/components/shell/ToolLogo.vue | 006 | 新建 | 工具 logo + 加载失败 monogram 兜底 |  |
 | frontend/src/components/shell/ToolRail.vue | 006 | 新建 | 200px 工具列，仅 Claude Code |  |
 | frontend/src/components/ui/Button.vue | 006 | 新建 | primary / ghost / danger + 图标按钮 |  |
@@ -338,6 +350,7 @@
 | frontend/src/style.css | 001 | 新建 | 全局样式 |  |
 | frontend/src/styles/tokens.css | 006 | 新建 | tokens 唯一来源 + 旧变量兼容别名 |  |
 | frontend/src/styles/tokens.css | 017 | 修改 | 新增 --port-drawer-w |  |
+| frontend/src/test/setup.ts | 017c | 新建 | Node 26 下补 localStorage/sessionStorage 垫片 | `createStorage()` |
 | frontend/src/utils/timeline.ts | 014 | 新建 | 按用户消息分段，选出回答与过程项 |  |
 | frontend/src/views/AiView.vue | 006 | 新建 | AI 三栏骨架、空态与禁用输入 |  |
 | frontend/src/views/AiView.vue | 007 | 修改 | T10：顶栏移入对话列，工具列独立成列 |  |
@@ -361,6 +374,7 @@
 | frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |  |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |  |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |  |
+| frontend/vitest.config.ts | 017c | 修改 | 挂 setupFiles | `test.setupFiles` |
 | rules/backend.md | 001 | 新建 | 后端分层（api → services → repositories）与接口约定 |  |
 | rules/frontend.md | 001 | 新建 | 前端请求 / 状态 / 组件约束 |  |
 | rules/git.md | 001 | 新建 | 提交粒度与消息格式 |  |

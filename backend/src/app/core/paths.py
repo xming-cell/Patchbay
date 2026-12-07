@@ -4,17 +4,35 @@ The product target is Windows (`%LOCALAPPDATA%\\patchbay`), but the repository i
 also exercised on POSIX in CI and by contributors. `PATCHBAY_HOME` is the supported
 override (spec T2); `PATCHBAY_DATA_DIR` is accepted as a compatibility alias for
 ADR-017 and tests.
+
+A locked-down Windows machine may deny `python.exe` write access to the user profile
+(controlled-folder protection and similar). Writing there used to spin inside
+`tempfile.mkstemp` through thousands of retries before failing, so startup looked
+hung. `write_text_atomic` now reports a `DataRootError` on the first failed open,
+and the default root falls back to the checkout-local `.patchbay-data` directory
+when the user profile is not writable.
 """
 
 import contextlib
 import os
-import tempfile
+import uuid
+from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
 APP_DIR_NAME = "patchbay"
 HOME_ENV = "PATCHBAY_HOME"
 LEGACY_DATA_DIR_ENV = "PATCHBAY_DATA_DIR"
+FALLBACK_DIR_NAME = ".patchbay-data"
+
+
+class DataRootError(OSError):
+    """The data root cannot be created or written to.
+
+    Subclasses `OSError` so the existing `except OSError` translation in the
+    repositories keeps wrapping it into a proper `AppError`, while startup paths
+    that do not catch anything still get the readable Chinese message.
+    """
 
 
 @dataclass(frozen=True)
@@ -74,18 +92,66 @@ class AppPaths:
             self.doctor_dir,
             self.history_dir,
         ):
-            directory.mkdir(parents=True, exist_ok=True)
+            try:
+                directory.mkdir(parents=True, exist_ok=True)
+            except OSError as exc:
+                raise DataRootError(_unwritable_message(self.root)) from exc
+
+
+def _unwritable_message(directory: Path) -> str:
+    return f"数据目录不可写: {directory}; 请把环境变量 {HOME_ENV} 指向一个可写目录后重启 Patchbay."
+
+
+def _probe_writable(directory: Path) -> bool:
+    """Create and remove one probe file; never use tempfile (it retries silently)."""
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        probe = directory / f".write-probe-{uuid.uuid4().hex}"
+        file_descriptor = os.open(probe, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except OSError:
+        return False
+    try:
+        os.close(file_descriptor)
+    except OSError:
+        return False
+    finally:
+        with contextlib.suppress(OSError):
+            os.unlink(probe)
+    return True
+
+
+def _checkout_root() -> Path | None:
+    """The repository root when running from a source checkout, else None."""
+    for candidate in Path(__file__).resolve().parents:
+        if (candidate / "pyproject.toml").is_file():
+            return candidate
+    return None
+
+
+def choose_windows_root(
+    local_app_data: Path,
+    checkout: Path | None,
+    *,
+    writable: Callable[[Path], bool] = _probe_writable,
+) -> Path:
+    """Prefer `%LOCALAPPDATA%\\patchbay`; fall back to the checkout-local data dir."""
+    primary = local_app_data / APP_DIR_NAME
+    if writable(primary):
+        return primary
+    if checkout is not None:
+        return checkout / FALLBACK_DIR_NAME
+    return primary
 
 
 def default_root() -> Path:
-    """Resolve the writable data root without touching the filesystem."""
+    """Resolve the data root, probing writability on Windows."""
     override = os.environ.get(HOME_ENV) or os.environ.get(LEGACY_DATA_DIR_ENV)
     if override:
         return Path(override).expanduser()
     if os.name == "nt":
         local_app_data = os.environ.get("LOCALAPPDATA")
         base = Path(local_app_data) if local_app_data else Path.home() / "AppData" / "Local"
-        return base / APP_DIR_NAME
+        return choose_windows_root(base, _checkout_root())
     xdg_data_home = os.environ.get("XDG_DATA_HOME")
     base = Path(xdg_data_home) if xdg_data_home else Path.home() / ".local" / "share"
     return base / APP_DIR_NAME
@@ -98,12 +164,13 @@ def resolve_app_paths() -> AppPaths:
 
 def write_text_atomic(path: Path, text: str, *, mode: int = 0o600) -> None:
     """Write UTF-8 text through a sibling temp file plus `os.replace`."""
-    path.parent.mkdir(parents=True, exist_ok=True)
-    file_descriptor, temp_name = tempfile.mkstemp(
-        prefix=f".{path.name}.",
-        suffix=".tmp",
-        dir=path.parent,
-    )
+    directory = path.parent
+    try:
+        directory.mkdir(parents=True, exist_ok=True)
+        temp_name = directory / f".{path.name}.{uuid.uuid4().hex}.tmp"
+        file_descriptor = os.open(temp_name, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600)
+    except OSError as exc:
+        raise DataRootError(_unwritable_message(directory)) from exc
     try:
         with os.fdopen(file_descriptor, "w", encoding="utf-8", newline="\n") as handle:
             handle.write(text)

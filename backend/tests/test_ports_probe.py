@@ -12,6 +12,7 @@ import time
 from app.repositories.port_probe import PsutilPortProbe
 from app.repositories.process_control import PsutilProcessControl
 from app.schemas.ports import PortProtocol, PortRow, RiskLevel
+from app.services.port_risk import bare_user
 from app.services.ports import PortsService
 
 LISTENER = (
@@ -65,7 +66,8 @@ def test_row_carries_the_fields_the_drawer_shows() -> None:
         rows = PsutilPortProbe().list_ports()
 
     row = next(row for row in rows if row.port == port and row.protocol is PortProtocol.TCP)
-    assert row.username == getpass.getuser()
+    # Windows 的 psutil 用户名是 `DOMAIN\\user`, 与 getpass 的裸名不同 (017c T6).
+    assert bare_user(row.username or "") == bare_user(getpass.getuser())
     assert row.exe
     assert row.ppid is not None
     assert row.create_time > 0

@@ -1,18 +1,41 @@
 <script setup lang="ts">
+import { onBeforeUnmount, onMounted, ref } from 'vue'
 import { RouterView } from 'vue-router'
 import NavRail from './NavRail.vue'
+import TokenGate from './TokenGate.vue'
 import ConfigDrawer from '../config/ConfigDrawer.vue'
 import SettingsDrawer from '../settings/SettingsDrawer.vue'
+import { clearUnauthorized, isUnauthorized, onUnauthorizedChange } from '../../api/session'
 import { useShellStore } from '../../stores/shell'
 
 const shell = useShellStore()
+const unauthorized = ref(isUnauthorized())
+const epoch = ref(0)
+let stopWatching: (() => void) | null = null
+
+onMounted(() => {
+  stopWatching = onUnauthorizedChange((value) => {
+    unauthorized.value = value
+  })
+})
+
+onBeforeUnmount(() => {
+  stopWatching?.()
+})
+
+function unlock(): void {
+  clearUnauthorized()
+  unauthorized.value = false
+  epoch.value += 1
+}
 </script>
 
 <template>
   <div class="shell" :class="{ 'rail-expanded': shell.railExpanded }">
     <NavRail />
     <div class="shell-main">
-      <RouterView />
+      <TokenGate v-if="unauthorized" @unlock="unlock" />
+      <RouterView v-else :key="epoch" />
     </div>
     <ConfigDrawer v-if="shell.configOpen" @close="shell.closeConfig" />
     <SettingsDrawer v-if="shell.settingsOpen" @close="shell.closeSettings" />

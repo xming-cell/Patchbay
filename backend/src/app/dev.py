@@ -43,10 +43,14 @@ def _dev_port() -> int:
 
 def main() -> None:
     """Start the API with reload, on a loop that can spawn the Claude CLI."""
+    port = _dev_port()
+    # app.main 的 lifespan 用 PATCHBAY_PORT 写 runtime.json; 不设就会写 17420,
+    # 前端和 launcher 因此拿到一个没人监听的端口 (017c T4).
+    os.environ["PATCHBAY_PORT"] = str(port)
     uvicorn.run(
         "app.main:app",
         host="127.0.0.1",
-        port=_dev_port(),
+        port=port,
         reload=True,
         loop="app.dev:proactor_loop_factory",
     )

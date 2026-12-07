@@ -23,6 +23,15 @@ frontend/dist/
 # 本地数据
 *.db
 *.sqlite3
+# Windows 默认数据根不可写时的回落目录（017c）
+.patchbay-data/
+
+# Windows 本地文件（D: 镜像里手工放的排障脚本与产物）
+/artifacts/
+/fix_win.sh
+/fix_wsl.sh
+# pytest 在 Windows 上把临时根放在 backend/ 下时的残留
+pytest-of-*/
 
 # 编辑器
 .vscode/

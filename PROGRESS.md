@@ -4,22 +4,19 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 017b 降低读取成本（2026-12-07 收卡）：`log.md` 文件表加「关键位置」列、`spec.md` 加「实现要点」节（`guard spec` 强制）、`check.py` 支持 `--only`/`--quiet`、`decision-log.md` 顶部 32 条一句话索引；这些约定同步进 `docs/guides/scaffold.md`（代码块与仓库逐字一致）；`check.py` 0（后端 314 passed / 前端 21 文件 97 测试）。
+- 017c Windows 可测性（2026-12-07 收卡）：数据目录不可写时秒失败（`DataRootError` 继承 `OSError`，消息带目录与 `PATCHBAY_HOME`）、Windows 默认根不可写回落仓库内 `.patchbay-data`、`dev.py` 把端口写进 `PATCHBAY_PORT`、401 弹 token 粘贴框、vitest 补 localStorage 垫片、用户名断言跨平台归一、`.gitignore` 收编本地文件，并新增 `docs/guides/windows-runbook.md` 与两条 TROUBLESHOOTING；`check.py` 0（后端 321 passed / 1 skipped、前端 22 文件 100 测试）。
 - 最后更新：2026-12-07
 
 ## 未决问题
-- 017b 事故：改 `docs/plan/decision-log.md` 顶部索引时误把 ADR-029～032 正文截掉，已从 HEAD 重建并核对 32 条 ADR + 索引齐全；以后改大文件前先 `git diff` 或复制备份。
-- 017 改断言记录：`frontend/src/__tests__/PortsView.spec.ts` 状态点 `title` 由「进程信息可读」改为后端 `risk_reason`，受限行 `data-state` 由 `warn` 改 `fail`；属 017 T5/T8 三态语义变更，未放宽其它断言。
-- 015 改断言记录：`frontend/src/__tests__/App.spec.ts` 与 `AiView.spec.ts` 原断言的「还没有默认配置」旧空态已被向导取代，改为断言向导渲染 + 跳过不持久化；属结构性替换，未放宽其它断言。
-- 023 改断言记录：`frontend/src/__tests__/ComposerBar.spec.ts` 旧用例「inserts @ at the caret」断言的正是缺陷行为（只插裸 `@`），现改为 stub FilePicker 后断言插入 `hello@src/a.ts `；属需求变更，未放宽其它断言。
-- 012/014/005 的改断言记录已在各自收卡时写明（012 换显式 Selector 循环；014 透传 ThinkingDelta；005 PATH 空条目 1→2），本卡不重复。
+- 017c 改断言记录：`test_ports_probe` 用户名断言由 `== getpass.getuser()` 改为 `bare_user` 归一（跨平台，未放宽）；`AiView.spec.ts` 的断言未改，改的是 vitest setup 的 localStorage 垫片。
+- 017c 已在 Windows 实机复跑通过（D: 镜像同一 commit）：backend `320 passed, 2 skipped`、frontend 22 文件 100 测试全绿；Windows 多跳过的两条是平台相关（`test_config_store` 的 chmod 只读位、`test_secrets` 的 Windows 拒绝构造）。
+- 017 改断言记录：`PortsView.spec.ts` 状态点 `title` 改 `risk_reason`、受限行 `data-state` 由 `warn` 改 `fail`（017 T5/T8 语义变更）；015/023 的记录见各自 spec。
 - 唯一真未决：哪家国产 provider 四项跑分最高（011 后排个序，只换示例值，不动架构）。
-- 010 只做归档，不做任何删除；单条删除/清空/永久删除留后续卡，且不做自动删除。
+- 010 只做归档，不做任何删除；单条删除/清空/永久删除留后续卡。
 - Doctor `protection` 探针始终无拒绝记录、`doctor_budget_exceeded 5 > 4`：009 诊断逻辑，另开卡查。
 - 连通检测实测有 bug（015 拍板复用时确认）：015 的向导只展示检测结果、不据其放行；检测本身与上面 `protection` 恒 fail 一起另开卡修。
-- Windows Job Object 未实机跑：在 Windows 执行 `cd backend; uv run pytest tests/test_chat_process.py -q`，结果补进 007 的 spec。
+- Windows Job Object 已随 017c 的 Windows 全量 pytest 跑过（`tests/test_chat_process.py` 绿）；PyInstaller 打包仍未实机验证。
 - WSL 数据源已拍板（ADR-031）：端口 / 环境变量 / 全局包都要覆盖 WSL 发行版，排 024；开发机仍是 Linux，CC Switch DB / `~/.claude` 路径用 `PATCHBAY_CC_SWITCH_DB` 覆盖。
-- 本地前端 401：直接开 `localhost:5173` 不带 token，需粘贴或用 `?token=`；是否给 Vite dev 注入 token 待定。
 - 017 未做 PyInstaller 实机验证 psutil 新字段（随下次 Windows 打包确认，不阻塞）。
 
 ## 下一步
