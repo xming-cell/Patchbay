@@ -18,6 +18,7 @@ from app.api import chat as chat_api
 from app.api import doctor as doctor_api
 from app.api import env as env_api
 from app.api import history as history_api
+from app.api import ports as ports_api
 from app.api import profiles as profiles_api
 from app.api import system as system_api
 from app.api import workspaces as workspaces_api
@@ -99,6 +100,7 @@ def create_app(port: int | None = None) -> FastAPI:
     app.include_router(workspaces_api.router)
     app.include_router(doctor_api.router)
     app.include_router(env_api.router)
+    app.include_router(ports_api.router)
     app.include_router(system_api.router)
     # The SPA catch-all must stay last: it must never shadow an API route.
     static_site.install_spa(app, static_site.resolve_dist_dir())

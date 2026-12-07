@@ -4,7 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 015 首跑向导（2026-12-07）：无默认配置时 `/ai` 空态位置内联三步向导（选 / 导入配置 → 缺 key 补 key → 测试连接），Doctor 只展示各探针结果、不据其放行、无「继续」按钮，点「跳过」只影响本次会话、不写任何持久化标记；配置表单从 711 行 `ConfigView.vue` 抽成 `ProfileForm.vue` 供抽屉与向导共用。已用 Edge + Windows MCP（隔离 `PATCHBAY_HOME` 环境，未碰用户真实配置）实机验证：向导渲染与跳过、空名拦截不发请求、手动新建 201 并自动设默认、测试中按钮禁用而「完成」仍可点、完成后刷新不再重现。`check.py` 退出码 0。
+- 016 端口页（2026-12-07）：新增只读 `/api/ports`（psutil 采集本机 TCP LISTEN / UDP 绑定，v4/v6 分行，受限行不拖垮整页，探针失败 503 `ports_probe_failed`）与 `/ports` 六列表格（搜索 / 协议筛选、加载骨架 / 空态 / 错误 banner / 受限 badge、刷新防重入）；rail 扩到五项，`/packages`、`/tool-config` 共用占位页。本机 snapshot 连续 3 次 10 / 5 / 5 ms、28 行。`check.py` 退出码 0。
 - 最后更新：2026-12-07
 
 ## 未决问题
@@ -15,10 +15,10 @@
 - 010 只做归档，不做任何删除；单条删除/清空/永久删除留后续卡，且不做自动删除。
 - Doctor `protection` 探针始终无拒绝记录、`doctor_budget_exceeded 5 > 4`：009 诊断逻辑，另开卡查。
 - 连通检测实测有 bug（015 拍板复用时确认）：015 的向导只展示检测结果、不据其放行；检测本身与上面 `protection` 恒 fail 一起另开卡修。
-- `docs/plan/plan2.md`、`docs/plan/frontend-plan2.md` 在 015 收卡时一并提交（023 遗留、未改内容），后续卡片按它们排期。
+- 016 把 `docs/plan/plan2.md` 纳入 scope：用户要求在本卡把 WSL 数据源写进 plan2（ADR-031）；`frontend-plan2.md` 仍按 015 提交版本使用，未改。
 - Windows Job Object 未实机跑：在 Windows 执行 `cd backend; uv run pytest tests/test_chat_process.py -q`，结果补进 007 的 spec。
-- WSL/Windows 路径待拍板：产品定位仅 Windows，WSL 自测时 CC Switch DB / `~/.claude` 落 Linux home；当前用 `PATCHBAY_CC_SWITCH_DB` 覆盖。
+- WSL 数据源已拍板（ADR-031）：端口 / 环境变量 / 全局包都要覆盖 WSL 发行版，排 024；开发机仍是 Linux，CC Switch DB / `~/.claude` 路径用 `PATCHBAY_CC_SWITCH_DB` 覆盖。
 - 本地前端 401：直接开 `localhost:5173` 不带 token，需粘贴或用 `?token=`；是否给 Vite dev 注入 token 待定。
 
 ## 下一步
-- 016 `/ports` + 导航栏扩到五项（见 `docs/plan/plan2.md`）：新增端口页与 rail 入口，先把列表壳与路由打通；017 再做端口详情与释放。
+- 017 端口详情与释放：行选中、右侧 320px 详情、父进程、可结束判定与确认框（见 `docs/plan/plan2.md`）。

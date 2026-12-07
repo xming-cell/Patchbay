@@ -14,6 +14,9 @@ async function mountRail() {
     routes: [
       { path: '/ai', component: Blank },
       { path: '/env', component: Blank },
+      { path: '/ports', component: Blank },
+      { path: '/packages', component: Blank },
+      { path: '/tool-config', component: Blank },
     ],
   })
   await router.push('/ai')
@@ -37,8 +40,13 @@ describe('NavRail', () => {
 
     expect(rail.classes()).toContain('expanded')
     expect(wrapper.get('button[aria-label="收起导航"]').attributes('aria-expanded')).toBe('true')
-    expect(wrapper.find('a[href="/ai"]').exists()).toBe(true)
-    expect(wrapper.find('a[href="/env"]').exists()).toBe(true)
+    expect(wrapper.findAll('.rail-nav a').map((link) => link.attributes('href'))).toEqual([
+      '/ai',
+      '/env',
+      '/ports',
+      '/packages',
+      '/tool-config',
+    ])
   })
 
   it('opens the settings drawer from the bottom action', async () => {

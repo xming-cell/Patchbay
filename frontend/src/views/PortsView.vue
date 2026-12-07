@@ -1,0 +1,352 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue'
+
+import { ApiError } from '../api/client'
+import { fetchPorts, type PortProtocol, type PortsSnapshot } from '../api/ports'
+import PortsTable from '../components/ports/PortsTable.vue'
+
+type ProtocolFilter = 'all' | PortProtocol
+
+const snapshot = ref<PortsSnapshot | null>(null)
+const loading = ref(false)
+const error = ref('')
+const search = ref('')
+const protocolFilter = ref<ProtocolFilter>('all')
+const lastRefreshed = ref('')
+
+const protocolOptions: ReadonlyArray<{ value: ProtocolFilter; label: string }> = [
+  { value: 'all', label: '全部' },
+  { value: 'tcp', label: 'TCP' },
+  { value: 'udp', label: 'UDP' },
+]
+
+const rows = computed(() => snapshot.value?.rows ?? [])
+
+const filteredRows = computed(() => {
+  const needle = search.value.trim().toLowerCase()
+  return rows.value.filter((row) => {
+    if (protocolFilter.value !== 'all' && row.protocol !== protocolFilter.value) {
+      return false
+    }
+    if (needle === '') {
+      return true
+    }
+    const haystack = [
+      String(row.port),
+      row.pid === null ? '' : String(row.pid),
+      row.process_name,
+      row.cmdline,
+    ]
+      .join(' ')
+      .toLowerCase()
+    return haystack.includes(needle)
+  })
+})
+
+const initialLoading = computed(() => loading.value && snapshot.value === null)
+const isEmpty = computed(
+  () => snapshot.value !== null && rows.value.length === 0 && !loading.value && error.value === '',
+)
+const noMatch = computed(
+  () => rows.value.length > 0 && filteredRows.value.length === 0,
+)
+
+function messageOf(cause: unknown): string {
+  if (cause instanceof ApiError) {
+    return cause.message
+  }
+  return cause instanceof Error ? cause.message : '请求失败'
+}
+
+function formatTime(iso: string): string {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) {
+    return ''
+  }
+  return date.toLocaleTimeString('zh-CN', { hour12: false })
+}
+
+async function load(): Promise<void> {
+  if (loading.value) {
+    return
+  }
+  loading.value = true
+  error.value = ''
+  try {
+    const next = await fetchPorts()
+    snapshot.value = next
+    lastRefreshed.value = formatTime(next.generated_at)
+  } catch (cause) {
+    error.value = messageOf(cause)
+  } finally {
+    loading.value = false
+  }
+}
+
+function clearFilters(): void {
+  search.value = ''
+  protocolFilter.value = 'all'
+}
+
+onMounted(() => {
+  void load()
+})
+</script>
+
+<template>
+  <main class="ports">
+    <header class="page-head">
+      <div class="title-block">
+        <div class="title-row">
+          <h1>端口</h1>
+          <span class="readonly-badge">只读</span>
+        </div>
+        <p class="lead">本机正在监听的 TCP 与 UDP 端口；本页不会结束任何进程。</p>
+      </div>
+      <div class="head-actions">
+        <span v-if="lastRefreshed" class="refreshed" data-testid="ports-refreshed-at">
+          上次刷新 {{ lastRefreshed }}
+        </span>
+        <button
+          type="button"
+          data-testid="refresh-ports"
+          :disabled="loading"
+          @click="load"
+        >
+          {{ loading ? '刷新中…' : '刷新' }}
+        </button>
+      </div>
+    </header>
+
+    <p v-if="error" class="error" role="alert" data-testid="ports-error">
+      <span>{{ error }}</span>
+      <button type="button" data-testid="retry-ports" :disabled="loading" @click="load">
+        重试
+      </button>
+    </p>
+
+    <div v-if="initialLoading" class="skeleton" data-testid="ports-skeleton" aria-busy="true">
+      <div v-for="row in 6" :key="row" class="skeleton-row" />
+    </div>
+
+    <template v-else>
+      <section v-if="snapshot !== null" class="toolbar" aria-label="端口筛选">
+        <input
+          v-model="search"
+          data-testid="ports-search"
+          type="search"
+          placeholder="搜索端口 / PID / 进程 / 命令行"
+          autocomplete="off"
+        />
+        <div class="segmented" role="group" aria-label="协议筛选">
+          <button
+            v-for="option in protocolOptions"
+            :key="option.value"
+            type="button"
+            :data-testid="'protocol-' + option.value"
+            :aria-pressed="protocolFilter === option.value"
+            :class="{ active: protocolFilter === option.value }"
+            @click="protocolFilter = option.value"
+          >
+            {{ option.label }}
+          </button>
+        </div>
+      </section>
+
+      <section v-if="isEmpty" class="empty" data-testid="ports-empty">
+        <p>没有发现监听端口</p>
+        <button type="button" data-testid="empty-refresh" :disabled="loading" @click="load">
+          刷新
+        </button>
+      </section>
+
+      <section v-else-if="noMatch" class="empty" data-testid="ports-no-match">
+        <p>没有匹配的端口</p>
+        <button type="button" data-testid="clear-filters" @click="clearFilters">清空搜索</button>
+      </section>
+
+      <PortsTable v-else-if="filteredRows.length > 0" :rows="filteredRows" />
+    </template>
+  </main>
+</template>
+
+<style scoped>
+.ports {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-4);
+  block-size: 100%;
+  max-inline-size: 72rem;
+  margin: 0;
+  padding: var(--sp-5);
+  text-align: start;
+  overflow: hidden;
+}
+
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: flex-end;
+  justify-content: space-between;
+}
+
+.title-row {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.title-row h1 {
+  margin: 0;
+  font-size: var(--fs-xl);
+  letter-spacing: 0;
+}
+
+.readonly-badge {
+  padding: 0 var(--sp-2);
+  border: var(--bw) solid var(--border-strong);
+  border-radius: var(--r-pill);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  line-height: var(--sp-5);
+}
+
+.lead {
+  margin: var(--sp-1) 0 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+}
+
+.head-actions {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+}
+
+.refreshed {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.head-actions button,
+.empty button,
+.error button {
+  padding: 0 var(--sp-3);
+  block-size: var(--control-h);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.head-actions button:disabled,
+.empty button:disabled,
+.error button:disabled {
+  opacity: 0.5;
+}
+
+.head-actions button:hover:not(:disabled),
+.empty button:hover:not(:disabled),
+.error button:hover:not(:disabled) {
+  border-color: var(--accent-border);
+  color: var(--text-h);
+}
+
+.error {
+  display: flex;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: calc(var(--bw) * 3) solid var(--danger);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-3);
+  align-items: center;
+  justify-content: space-between;
+}
+
+.toolbar input {
+  flex: 1 1 18rem;
+  max-inline-size: 28rem;
+  padding: 0 var(--sp-2);
+  block-size: var(--control-h);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  color: var(--text-h);
+}
+
+.segmented {
+  display: flex;
+  gap: var(--sp-1);
+}
+
+.segmented button {
+  padding: 0 var(--sp-3);
+  block-size: var(--control-h);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-pill);
+  background: transparent;
+  color: var(--text-dim);
+}
+
+.segmented button.active {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
+.skeleton {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-block-size: 0;
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.skeleton-row {
+  block-size: calc(var(--sp-5) + var(--sp-3));
+  border-radius: var(--r-md);
+  background: var(--surface-2);
+  animation: pulse 1.2s ease-in-out infinite;
+}
+
+@keyframes pulse {
+  0%,
+  100% {
+    opacity: 0.55;
+  }
+  50% {
+    opacity: 1;
+  }
+}
+
+.empty {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  align-items: flex-start;
+  padding: var(--sp-5);
+  border: var(--bw) dashed var(--border-strong);
+  border-radius: var(--r-lg);
+  color: var(--text-dim);
+}
+
+.empty p {
+  margin: 0;
+  color: var(--text);
+}
+</style>

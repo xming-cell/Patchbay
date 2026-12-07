@@ -1,5 +1,14 @@
 <script setup lang="ts">
-import { Bot, Braces, PanelLeftClose, PanelLeftOpen, Settings } from 'lucide-vue-next'
+import {
+  Bot,
+  Braces,
+  Network,
+  Package,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Settings,
+  Wrench,
+} from 'lucide-vue-next'
 import { useShellStore } from '../../stores/shell'
 
 const shell = useShellStore()
@@ -7,6 +16,9 @@ const shell = useShellStore()
 const navItems = [
   { to: '/ai', label: 'AI', icon: Bot },
   { to: '/env', label: '环境变量', icon: Braces },
+  { to: '/ports', label: '端口', icon: Network },
+  { to: '/packages', label: '全局包', icon: Package },
+  { to: '/tool-config', label: '工具配置', icon: Wrench },
 ] as const
 </script>
 
