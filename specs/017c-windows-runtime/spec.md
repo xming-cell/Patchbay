@@ -51,6 +51,9 @@ frontend/src/components/shell/TokenGate.vue
 frontend/src/test/setup.ts
 frontend/src/__tests__/TokenGate.spec.ts
 frontend/vitest.config.ts
+# 2026-12-07 计划文档（025 /env 重做加卡，见 PROGRESS；不动产品代码）
+docs/plan/plan2.md
+docs/plan/frontend-plan2.md
 ```
 
 ## 边界用例（实现时必须想到）
