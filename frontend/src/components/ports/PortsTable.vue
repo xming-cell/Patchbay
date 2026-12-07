@@ -13,6 +13,10 @@ function displayAddress(row: PortRow): string {
 function displayOrDash(value: string): string {
   return value.trim() === '' ? '—' : value
 }
+
+function statusTitle(row: PortRow): string {
+  return row.restricted ? '进程信息不可读' : '进程信息可读'
+}
 </script>
 
 <template>
@@ -39,16 +43,21 @@ function displayOrDash(value: string): string {
           <td class="mono">{{ displayAddress(row) }}</td>
           <td class="mono">{{ row.pid ?? '—' }}</td>
           <td class="process">
-            <span
-              v-if="row.restricted"
-              class="restricted"
-              data-testid="restricted-badge"
-              title="进程信息不可读"
-              >受限</span
-            >
-            <span :title="row.process_name">{{ displayOrDash(row.process_name) }}</span>
+            <div class="process-cell">
+              <span
+                class="status-dot"
+                role="img"
+                data-testid="port-status-dot"
+                :data-state="row.restricted ? 'warn' : 'pass'"
+                :title="statusTitle(row)"
+                :aria-label="statusTitle(row)"
+              />
+              <span class="process-name" :title="row.process_name">{{ displayOrDash(row.process_name) }}</span>
+            </div>
           </td>
-          <td class="cmdline" :title="row.cmdline">{{ displayOrDash(row.cmdline) }}</td>
+          <td class="cmdline" data-testid="port-cmdline" :title="row.cmdline">
+            {{ displayOrDash(row.cmdline) }}
+          </td>
         </tr>
       </tbody>
     </table>
@@ -59,6 +68,7 @@ function displayOrDash(value: string): string {
 .table-wrap {
   flex: 1;
   min-block-size: 0;
+  min-inline-size: 0;
   overflow: auto;
   border: var(--bw) solid var(--border);
   border-radius: var(--r-lg);
@@ -67,6 +77,7 @@ function displayOrDash(value: string): string {
 
 .ports-table {
   inline-size: 100%;
+  min-inline-size: 60rem;
   border-collapse: collapse;
   table-layout: fixed;
   font-size: var(--fs-sm);
@@ -103,51 +114,44 @@ function displayOrDash(value: string): string {
 
 .ports-table th:nth-child(1),
 .ports-table td:nth-child(1) {
-  inline-size: 8%;
+  inline-size: 5rem;
 }
 
 .ports-table th:nth-child(2),
 .ports-table td:nth-child(2) {
-  inline-size: 8%;
+  inline-size: 5rem;
 }
 
 .ports-table th:nth-child(3),
 .ports-table td:nth-child(3) {
-  inline-size: 18%;
+  inline-size: 12rem;
 }
 
 .ports-table th:nth-child(4),
 .ports-table td:nth-child(4) {
-  inline-size: 8%;
+  inline-size: 5rem;
 }
 
 .ports-table th:nth-child(5),
 .ports-table td:nth-child(5) {
-  inline-size: 18%;
-}
-
-.ports-table th:nth-child(6),
-.ports-table td:nth-child(6) {
-  inline-size: 40%;
+  inline-size: 14rem;
 }
 
 .mono {
   font-family: var(--font-mono);
 }
 
-.process {
+.process-cell {
   display: flex;
   align-items: center;
   gap: var(--sp-2);
+  min-inline-size: 0;
 }
 
-.restricted {
-  flex: none;
-  padding: 0 var(--sp-2);
-  border: var(--bw) solid var(--warn);
-  border-radius: var(--r-pill);
-  color: var(--warn);
-  font-size: var(--fs-xs);
-  line-height: var(--sp-5);
+.process-name {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 </style>

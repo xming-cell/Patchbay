@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 17 张卡、373 行。
+> 覆盖 18 张卡、382 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -28,6 +28,7 @@
 | PROGRESS.md | 014 | 修改 | 当前状态换成 014，补改断言记录 |
 | PROGRESS.md | 015 | 修改 | 当前状态换成 015，补改断言记录与连通检测 bug 待办 |
 | PROGRESS.md | 016 | 修改 | 收卡时把当前状态换成 016 |
+| PROGRESS.md | 016b | 修改 | 当前状态快照与下一步 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
@@ -166,6 +167,7 @@
 | docs/plan/decision-log.md | 010 | 改 | 增补 ADR-029（归档优先 + 恢复策略） |
 | docs/plan/decision-log.md | 011 | 修改 | 新增 ADR-030，ADR-024 第 5 条加延后注 |
 | docs/plan/decision-log.md | 016 | 修改 | 新增 ADR-031：端口 / 环境变量 / 全局包都覆盖 WSL 发行版 |
+| docs/plan/decision-log.md | 016b | 修改 | 记录 017 详情 / 释放的决策（ADR-032） |
 | docs/plan/file-map.md | 001 | 新建 | 由 `map.py` 自动生成的总索引，勿手改 |
 | docs/plan/file-map.md | 003 | 自动生成 | `map.py` 合并本卡文件表 |
 | docs/plan/file-map.md | 004 | 自动生成 | `map.py` 合并本卡文件表 |
@@ -180,6 +182,7 @@
 | docs/plan/file-map.md | 014 | 修改 | map.py 自动重建 |
 | docs/plan/file-map.md | 015 | 修改 | `map.py` 自动重建 |
 | docs/plan/file-map.md | 016 | 修改 | `map.py` 自动重建 |
+| docs/plan/file-map.md | 016b | 自动生成 | map.py 合并本卡文件表 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
@@ -232,6 +235,7 @@
 | frontend/src/__tests__/NavRail.spec.ts | 016 | 修改 | 断言五项顺序与 href |
 | frontend/src/__tests__/OnboardingWizard.spec.ts | 015 | 新建 | 向导四分支：手动新建校验、CC Switch 导入补 key、Doctor 只展示、无候选回退 |
 | frontend/src/__tests__/PortsView.spec.ts | 016 | 新建 | 列表渲染、筛选、空态、错误、刷新防重入 |
+| frontend/src/__tests__/PortsView.spec.ts | 016b | 修改 | 断言状态点与完整 title，替换受限徽章用例 |
 | frontend/src/__tests__/SettingsDrawer.spec.ts | 011 | 新建 | 版本/退出按钮的打包态与开发态测试 |
 | frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |
 | frontend/src/__tests__/Timeline.spec.ts | 014 | 新建 | 分组与答案选择的单测 |
@@ -277,6 +281,7 @@
 | frontend/src/components/history/HistoryReplay.vue | 014 | 修改 | 回放复用同一套分组 |
 | frontend/src/components/onboarding/OnboardingWizard.vue | 015 | 新建 | 三步向导：选 / 导入配置 → 补 key → 测试连接（只展示结果，不据其放行） |
 | frontend/src/components/ports/PortsTable.vue | 016 | 新建 | 六列表格、受限 badge、IPv6 方括号、命令行截断 |
+| frontend/src/components/ports/PortsTable.vue | 016b | 修改 | 固定六列宽度、行首状态点、进程名独立省略、命令行 title |
 | frontend/src/components/settings/SettingsDrawer.vue | 006 | 新建 | 偏好设置占位抽屉 |
 | frontend/src/components/settings/SettingsDrawer.vue | 011 | 修改 | 显示版本号与「退出 Patchbay」 |
 | frontend/src/components/shell/AppShell.vue | 006 | 新建 | rail + 主内容布局 |
@@ -329,6 +334,7 @@
 | frontend/src/views/HistoryView.vue | 010 | 新建 | `/history` 页面：列表 + 只读回放 + 归档切换 |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |
 | frontend/src/views/PortsView.vue | 016 | 新建 | 页头、刷新、搜索与协议筛选、加载/空/错误/无匹配态 |
+| frontend/src/views/PortsView.vue | 016b | 修改 | 去掉 72rem 宽度上限，页面撑满内容区 |
 | frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |
@@ -363,6 +369,8 @@
 | specs/015-first-run-wizard/spec.md | 015 | 新建 | 本卡验收标准、scope、边界与验收记录 |
 | specs/016-ports-page/log.md | 016 | 新建 | 本卡文件地图与消耗 |
 | specs/016-ports-page/spec.md | 016 | 新建 | 本卡验收标准、scope、边界与验收记录 |
+| specs/016b-ports-layout/log.md | 016b | 新建 | 本卡文件地图 |
+| specs/016b-ports-layout/spec.md | 016b | 新建 | 本卡验收标准与记录 |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
@@ -378,4 +386,5 @@
 | specs/CURRENT | 014 | 修改 | 指向 014 |
 | specs/CURRENT | 015 | 修改 | 指向 015 |
 | specs/CURRENT | 016 | 修改 | 指向 016 |
+| specs/CURRENT | 016b | 修改 | 指向 016b |
 | specs/CURRENT | 023 | 修改 | 指向 023 |

@@ -83,9 +83,16 @@ describe('PortsView', () => {
     expect(wrapper.text()).toContain('[::]')
     expect(wrapper.text()).toContain('postgres')
     expect(wrapper.find('[data-testid="ports-refreshed-at"]').text()).toContain('上次刷新')
+
+    const dots = wrapper.findAll('[data-testid="port-status-dot"]')
+    expect(dots).toHaveLength(3)
+    for (const dot of dots) {
+      expect(dot.attributes('data-state')).toBe('pass')
+      expect(dot.attributes('title')).toBe('进程信息可读')
+    }
   })
 
-  it('renders a restricted badge and dashes when process details are unreadable', async () => {
+  it('marks restricted rows with a warning dot instead of a text badge', async () => {
     installFetch(() =>
       makeResponse(
         snapshot([
@@ -98,8 +105,29 @@ describe('PortsView', () => {
     await flushPromises()
 
     const tableRow = wrapper.get('[data-testid="port-row"]')
-    expect(tableRow.find('[data-testid="restricted-badge"]').text()).toBe('受限')
+    const dot = tableRow.get('[data-testid="port-status-dot"]')
+    expect(dot.attributes('data-state')).toBe('warn')
+    expect(dot.attributes('title')).toBe('进程信息不可读')
+    expect(tableRow.find('[data-testid="restricted-badge"]').exists()).toBe(false)
     expect(tableRow.text()).toContain('—')
+  })
+
+  it('keeps full process name and command line in titles while cells stay single-line', async () => {
+    const processName = 'node-with-a-very-long-name-that-would-be-truncated'
+    const cmdline =
+      '/usr/bin/node --inspect=0.0.0.0:9229 /very/long/path/to/server.js --flag=value "quoted arg"'
+    installFetch(() => makeResponse(snapshot([row({ process_name: processName, cmdline })])))
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    const processCell = wrapper.get('.process-name')
+    expect(processCell.text()).toBe(processName)
+    expect(processCell.attributes('title')).toBe(processName)
+
+    const cmdlineCell = wrapper.get('[data-testid="port-cmdline"]')
+    expect(cmdlineCell.text()).toBe(cmdline)
+    expect(cmdlineCell.attributes('title')).toBe(cmdline)
   })
 
   it('filters by search and protocol without dropping loaded data', async () => {

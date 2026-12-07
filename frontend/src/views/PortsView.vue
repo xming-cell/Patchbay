@@ -176,8 +176,9 @@ onMounted(() => {
   display: flex;
   flex-direction: column;
   gap: var(--sp-4);
+  inline-size: 100%;
+  min-inline-size: 0;
   block-size: 100%;
-  max-inline-size: 72rem;
   margin: 0;
   padding: var(--sp-5);
   text-align: start;

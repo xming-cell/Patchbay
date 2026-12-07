@@ -4,7 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 016 端口页（2026-12-07）：新增只读 `/api/ports`（psutil 采集本机 TCP LISTEN / UDP 绑定，v4/v6 分行，受限行不拖垮整页，探针失败 503 `ports_probe_failed`）与 `/ports` 六列表格（搜索 / 协议筛选、加载骨架 / 空态 / 错误 banner / 受限 badge、刷新防重入）；rail 扩到五项，`/packages`、`/tool-config` 共用占位页。本机 snapshot 连续 3 次 10 / 5 / 5 ms、28 行。`check.py` 退出码 0。
+- 016b 端口页布局修正（2026-12-07）：去掉 72rem 宽度上限、表格撑满内容区（窄屏横向滚动）、六列固定宽（5 / 5 / 12 / 5 / 14rem + 命令行自适应）、进程列独立省略容器、受限文字徽章改为行首状态点（绿 = 可读 / 黄 = 受限，红留给 017 风险判定）；命令行与进程名保留完整 `title`。`check.py` 退出码 0（89 前端测试）。
 - 最后更新：2026-12-07
 
 ## 未决问题
@@ -15,10 +15,9 @@
 - 010 只做归档，不做任何删除；单条删除/清空/永久删除留后续卡，且不做自动删除。
 - Doctor `protection` 探针始终无拒绝记录、`doctor_budget_exceeded 5 > 4`：009 诊断逻辑，另开卡查。
 - 连通检测实测有 bug（015 拍板复用时确认）：015 的向导只展示检测结果、不据其放行；检测本身与上面 `protection` 恒 fail 一起另开卡修。
-- 016 把 `docs/plan/plan2.md` 纳入 scope：用户要求在本卡把 WSL 数据源写进 plan2（ADR-031）；`frontend-plan2.md` 仍按 015 提交版本使用，未改。
 - Windows Job Object 未实机跑：在 Windows 执行 `cd backend; uv run pytest tests/test_chat_process.py -q`，结果补进 007 的 spec。
 - WSL 数据源已拍板（ADR-031）：端口 / 环境变量 / 全局包都要覆盖 WSL 发行版，排 024；开发机仍是 Linux，CC Switch DB / `~/.claude` 路径用 `PATCHBAY_CC_SWITCH_DB` 覆盖。
 - 本地前端 401：直接开 `localhost:5173` 不带 token，需粘贴或用 `?token=`；是否给 Vite dev 注入 token 待定。
 
 ## 下一步
-- 017 端口详情与释放：行选中、右侧 320px 详情、父进程、可结束判定与确认框（见 `docs/plan/plan2.md`）。
+- 017 端口详情与释放：按 ADR-032 做右侧抽屉、风险三档（进程身份 + 端口黑名单兜底）、仅当前用户进程可结束；行选中与确认框（见 `docs/plan/plan2.md`、ADR-032）。
