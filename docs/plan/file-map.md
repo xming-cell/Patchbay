@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 15 张卡、336 行。
+> 覆盖 16 张卡、349 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -26,6 +26,7 @@
 | PROGRESS.md | 012 | 修改 | 当前状态换成 012 修 CI 红，未决问题补测试改动记录 |
 | PROGRESS.md | 013 | 修改 | 当前状态换成 013 这一条 |
 | PROGRESS.md | 014 | 修改 | 当前状态换成 014，补改断言记录 |
+| PROGRESS.md | 015 | 修改 | 当前状态换成 015，补改断言记录与连通检测 bug 待办 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
@@ -166,6 +167,7 @@
 | docs/plan/file-map.md | 012 | 修改 | `map.py` 自动重建（316 → 317 行） |
 | docs/plan/file-map.md | 013 | 修改 | map.py 自动重建（本卡新增的 7 行） |
 | docs/plan/file-map.md | 014 | 修改 | map.py 自动重建 |
+| docs/plan/file-map.md | 015 | 修改 | `map.py` 自动重建 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
@@ -194,8 +196,10 @@
 | frontend/src/__tests__/AiView.spec.ts | 007 | 修改 | T10：三列结构与顶栏归属断言 |
 | frontend/src/__tests__/AiView.spec.ts | 009 | 修改 | 新空态、工作区与发送可用性断言 |
 | frontend/src/__tests__/AiView.spec.ts | 010 | 改 | 恢复横幅、刷新回填、后端重启后空白 |
+| frontend/src/__tests__/AiView.spec.ts | 015 | 修改 | 无默认配置显示向导、跳过不持久化（原「旧空态」用例结构替换） |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |
 | frontend/src/__tests__/App.spec.ts | 006 | 修改 | 重写 / → /ai 的壳测试 |
+| frontend/src/__tests__/App.spec.ts | 015 | 修改 | 壳层用例原断言旧空态文案，改为断言向导渲染（结构变化，非放宽） |
 | frontend/src/__tests__/ChatStore.spec.ts | 009 | 新建 | chat store 的会话打开、流式、工具卡、停止、重试、401 与多轮 |
 | frontend/src/__tests__/ChatStore.spec.ts | 010 | 改 | 历史 id 透传、活动会话存取、继续发送 |
 | frontend/src/__tests__/ChatStore.spec.ts | 014 | 修改 | thinking 事件落库断言 |
@@ -204,6 +208,7 @@
 | frontend/src/__tests__/ComposerBar.spec.ts | 023 | 修改 | 新行为：打开选择器并插入 `@src/a.ts `；无工作区时按钮禁用 |
 | frontend/src/__tests__/ConfigDrawer.spec.ts | 006 | 新建 | 抽屉打开 / 关闭、2.2 内容 |
 | frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |
+| frontend/src/__tests__/ConfigView.spec.ts | 015 | 未改 | 抽组件后 7 例原样跑绿，选择器未动 |
 | frontend/src/__tests__/ConfigView.spec.ts | 023 | 修改 | 标签切换、无鉴权隐藏、无鉴权保存不带 secret |
 | frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |
 | frontend/src/__tests__/FilePicker.spec.ts | 023 | 新建 | 列表、过滤、下钻、相对路径、根目录上级禁用 |
@@ -211,6 +216,7 @@
 | frontend/src/__tests__/HistoryView.spec.ts | 010 | 新建 | 列表/空态/归档/只读降级/继续跳转 |
 | frontend/src/__tests__/MarkdownBody.spec.ts | 009 | 新建 | Markdown 渲染与 XSS 清洗 |
 | frontend/src/__tests__/NavRail.spec.ts | 006 | 新建 | 56 / 200、aria、设置入口 |
+| frontend/src/__tests__/OnboardingWizard.spec.ts | 015 | 新建 | 向导四分支：手动新建校验、CC Switch 导入补 key、Doctor 只展示、无候选回退 |
 | frontend/src/__tests__/SettingsDrawer.spec.ts | 011 | 新建 | 版本/退出按钮的打包态与开发态测试 |
 | frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |
 | frontend/src/__tests__/Timeline.spec.ts | 014 | 新建 | 分组与答案选择的单测 |
@@ -244,6 +250,7 @@
 | frontend/src/components/chat/ToolCard.vue | 009 | 新建 | 工具调用折叠 / 展开与结果回填 |
 | frontend/src/components/chat/WorkspacePicker.vue | 009 | 新建 | 目录浏览弹窗与最近工作区 |
 | frontend/src/components/config/ConfigDrawer.vue | 006 | 新建 | 560px 配置抽屉外壳 |
+| frontend/src/components/config/ProfileForm.vue | 015 | 新建 | 从 ConfigView 抽出的配置表单：字段、校验、提交按钮，抽屉与向导共用 |
 | frontend/src/components/env/EnvScopePanel.vue | 005 | 新建 | 单个 scope 的表格、warnings 与空态 |
 | frontend/src/components/env/EnvScopePanel.vue | 006 | 修改 | visually-hidden 的 1px 改用 --bw |
 | frontend/src/components/env/EnvVarRow.vue | 005 | 新建 | 一行变量：打码、显示 / 隐藏、复制、PATH chips 与详情 |
@@ -252,6 +259,7 @@
 | frontend/src/components/history/HistoryList.vue | 010 | 新建 | 历史行、状态、日期、Profile·模型、继续按钮 |
 | frontend/src/components/history/HistoryReplay.vue | 010 | 新建 | 只读消息流与工具卡片回放 |
 | frontend/src/components/history/HistoryReplay.vue | 014 | 修改 | 回放复用同一套分组 |
+| frontend/src/components/onboarding/OnboardingWizard.vue | 015 | 新建 | 三步向导：选 / 导入配置 → 补 key → 测试连接（只展示结果，不据其放行） |
 | frontend/src/components/settings/SettingsDrawer.vue | 006 | 新建 | 偏好设置占位抽屉 |
 | frontend/src/components/settings/SettingsDrawer.vue | 011 | 修改 | 显示版本号与「退出 Patchbay」 |
 | frontend/src/components/shell/AppShell.vue | 006 | 新建 | rail + 主内容布局 |
@@ -290,9 +298,11 @@
 | frontend/src/views/AiView.vue | 009 | 修改 | 组装空态、消息区、输入区与弹窗；发送即清空输入框，打开失败时恢复原文 |
 | frontend/src/views/AiView.vue | 010 | 改 | 恢复横幅、刷新自动回填、新对话清理活动 id |
 | frontend/src/views/AiView.vue | 014 | 修改 | 把 streaming 传给列表驱动 live 模式 |
+| frontend/src/views/AiView.vue | 015 | 修改 | 无默认配置时在空态位置渲染向导，替代原三段空态；跳过只影响本次会话 |
 | frontend/src/views/AiView.vue | 023 | 修改 | 把当前工作区传给 ComposerBar |
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |
 | frontend/src/views/ConfigView.vue | 006 | 修改 | 改成配置抽屉内容，按 frontend-plan 2.2 重排 |
+| frontend/src/views/ConfigView.vue | 015 | 修改 | 改用 ProfileForm，自身只留列表、导入与测试入口（711 → 496 行） |
 | frontend/src/views/ConfigView.vue | 023 | 修改 | 凭据 label/占位符随鉴权方式变化，无鉴权隐藏且不提交 secret |
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |
 | frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |
@@ -328,6 +338,8 @@
 | specs/009-chat-ui/spec.md | 009 | 新建 | 本卡需求、边界与验收 |
 | specs/010-history-resume/log.md | 010 | 新建 | 本文件地图与本卡消耗 |
 | specs/010-history-resume/spec.md | 010 | 新建 | 本卡 DoD、范围、边界、不做 |
+| specs/015-first-run-wizard/log.md | 015 | 新建 | 本卡文件地图与消耗 |
+| specs/015-first-run-wizard/spec.md | 015 | 新建 | 本卡验收标准、scope、边界与验收记录 |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
@@ -341,4 +353,5 @@
 | specs/CURRENT | 011 | 修改 | 指向 011 |
 | specs/CURRENT | 012 | 修改 | 指向 012 |
 | specs/CURRENT | 014 | 修改 | 指向 014 |
+| specs/CURRENT | 015 | 修改 | 指向 015 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |

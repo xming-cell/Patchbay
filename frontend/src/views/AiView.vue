@@ -5,6 +5,7 @@ import AppTopbar from '../components/shell/AppTopbar.vue'
 import ToolRail from '../components/shell/ToolRail.vue'
 import ChatBanner from '../components/chat/ChatBanner.vue'
 import ChatEmpty from '../components/chat/ChatEmpty.vue'
+import OnboardingWizard from '../components/onboarding/OnboardingWizard.vue'
 import ComposerBar from '../components/chat/ComposerBar.vue'
 import MessageList from '../components/chat/MessageList.vue'
 import ModelMenu from '../components/chat/ModelMenu.vue'
@@ -78,6 +79,41 @@ const showConfigAction = computed(
 const showWorkspaceAction = computed(
   () => canCompose.value && workspaces.current === null,
 )
+
+const wizardVisible = ref(false)
+const wizardDismissed = ref(false)
+const profilesSettled = ref(false)
+const needsOnboarding = computed(
+  () =>
+    profilesSettled.value &&
+    !profiles.loading &&
+    !profiles.unauthorized &&
+    !profiles.error &&
+    profiles.defaultProfile === null,
+)
+const showWizard = computed(
+  () => wizardVisible.value && !wizardDismissed.value && !chat.hasMessages,
+)
+
+watch(
+  () => profiles.loading,
+  (loading, previous) => {
+    if (previous === true && !loading) {
+      profilesSettled.value = true
+    }
+  },
+)
+
+watch(needsOnboarding, (value) => {
+  if (value) {
+    wizardVisible.value = true
+  }
+})
+
+function closeWizard(): void {
+  wizardVisible.value = false
+  wizardDismissed.value = true
+}
 
 const emptyTitle = computed(() => {
   if (profiles.loading) return '加载配置…'
@@ -231,8 +267,11 @@ function onSelectEffort(value: EffortLevel | null): void {
           </span>
         </div>
 
+        <div v-if="showWizard" class="wizard-wrap">
+          <OnboardingWizard @done="closeWizard" @skip="closeWizard" />
+        </div>
         <ChatEmpty
-          v-if="!chat.hasMessages"
+          v-else-if="!chat.hasMessages"
           :title="emptyTitle"
           :detail="emptyDetail"
           :show-config="showConfigAction"
@@ -314,6 +353,16 @@ function onSelectEffort(value: EffortLevel | null): void {
   flex: 1 1 auto;
   min-inline-size: 0;
   min-block-size: 0;
+}
+
+.wizard-wrap {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: flex-start;
+  justify-content: center;
+  min-block-size: 0;
+  padding: var(--sp-5) var(--sp-4);
+  overflow-y: auto;
 }
 
 .resume-banner {

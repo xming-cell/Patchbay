@@ -6,7 +6,6 @@ import { createMemoryHistory, createRouter } from 'vue-router'
 
 import AiView from '../views/AiView.vue'
 import { setLocalToken, type Profile } from '../api/profiles'
-import { useShellStore } from '../stores/shell'
 import { useWorkspacesStore } from '../stores/workspaces'
 
 function makeResponse(body: unknown): Response {
@@ -94,13 +93,14 @@ describe('AiView', () => {
     vi.unstubAllGlobals()
   })
 
-  it('shows the unconfigured empty state and disables the composer', async () => {
+  it('shows the first-run wizard and disables the composer when unconfigured', async () => {
     installFetch(false)
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.text()).toContain('还没有默认配置')
-    expect(wrapper.text()).toContain('先添加一份配置并设为默认')
+    expect(wrapper.find('[data-testid="onboarding-wizard"]').exists()).toBe(true)
+    expect(wrapper.find('.chat-empty').exists()).toBe(false)
+    expect(wrapper.text()).toContain('先配好一份 AI 配置')
     expect(wrapper.find('textarea').attributes('disabled')).toBeDefined()
     expect(wrapper.find('textarea').attributes('placeholder')).toContain('先添加默认配置')
     expect(wrapper.find('[aria-label="发送"]').attributes('disabled')).toBeDefined()
@@ -116,14 +116,25 @@ describe('AiView', () => {
     expect(wrapper.find('.ai-body > .tool-rail-desktop').exists()).toBe(true)
   })
 
-  it('opens the config drawer from the empty state', async () => {
+  it('hides the wizard for this session when skipped, without persisting a flag', async () => {
     installFetch(false)
     const wrapper = mountView()
     await flushPromises()
 
-    await wrapper.get('.chat-empty button').trigger('click')
+    await wrapper.get('[data-testid="wizard-skip"]').trigger('click')
+    await flushPromises()
 
-    expect(useShellStore().configOpen).toBe(true)
+    expect(wrapper.find('[data-testid="onboarding-wizard"]').exists()).toBe(false)
+    expect(window.localStorage.length).toBe(0)
+    const sessionKeys = Array.from(
+      { length: window.sessionStorage.length },
+      (_, index) => window.sessionStorage.key(index),
+    )
+    expect(sessionKeys.filter((key) => /onboard|wizard|first-run/i.test(key ?? ''))).toEqual([])
+
+    const again = mountView()
+    await flushPromises()
+    expect(again.find('[data-testid="onboarding-wizard"]').exists()).toBe(true)
   })
 
   it('shows the default profile model and effort when configured', async () => {

@@ -1,16 +1,8 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { onMounted, ref } from 'vue'
 
-import {
-  getLocalToken,
-  setLocalToken,
-  type AuthKind,
-  type EffortLevel,
-  type ModelMap,
-  type Profile,
-  type ProfileCreatePayload,
-  type ProfileUpdatePayload,
-} from '../api/profiles'
+import ProfileForm from '../components/config/ProfileForm.vue'
+import { getLocalToken, setLocalToken, type Profile } from '../api/profiles'
 import { useProfilesStore, type DoctorState } from '../stores/profiles'
 
 const store = useProfilesStore()
@@ -28,44 +20,9 @@ const sourceLabel: Record<Profile['source'], string> = {
   ccswitch: 'CC Switch',
 }
 
-interface EditorForm {
-  name: string
-  base_url: string
-  model: string
-  effort: string
-  auth_kind: string
-  secret: string
-  clear_secret: boolean
-  is_default: boolean
-}
-
-const form = reactive<EditorForm>({
-  name: '',
-  base_url: '',
-  model: '',
-  effort: '',
-  auth_kind: 'auth_token',
-  secret: '',
-  clear_secret: false,
-  is_default: false,
-})
-
-const needsCredential = computed(() => form.auth_kind !== 'none')
-const credentialLabel = computed(() => (form.auth_kind === 'api_key' ? 'API Key' : 'Token'))
-const secretPlaceholder = computed(() => {
-  if (editingProfile.value?.has_secret === true) {
-    return '已保存，留空不修改'
-  }
-  if (editingId.value !== null) {
-    return '未保存'
-  }
-  return credentialLabel.value === 'API Key' ? '粘贴 API Key' : '粘贴 Bearer token'
-})
-
 const tokenReady = ref(getLocalToken() !== null)
 const tokenInput = ref('')
 const editorOpen = ref(false)
-const editingId = ref<string | null>(null)
 const editingProfile = ref<Profile | null>(null)
 const selectedIds = ref<string[]>([])
 const importMessage = ref('')
@@ -88,96 +45,19 @@ function applyToken(): void {
   void store.load()
 }
 
-function resetForm(): void {
-  Object.assign(form, {
-    name: '',
-    base_url: '',
-    model: '',
-    effort: '',
-    auth_kind: 'auth_token',
-    secret: '',
-    clear_secret: false,
-    is_default: false,
-  })
-}
-
 function startCreate(): void {
   editorOpen.value = true
-  editingId.value = null
   editingProfile.value = null
-  resetForm()
 }
 
 function startEdit(profile: Profile): void {
   editorOpen.value = true
-  editingId.value = profile.id
   editingProfile.value = profile
-  Object.assign(form, {
-    name: profile.name,
-    base_url: profile.base_url ?? '',
-    model: profile.model_map.main ?? '',
-    effort: profile.effort ?? '',
-    auth_kind: profile.auth_kind,
-    secret: '',
-    clear_secret: false,
-    is_default: profile.is_default,
-  })
 }
 
 function closeEditor(): void {
   editorOpen.value = false
-  editingId.value = null
   editingProfile.value = null
-  resetForm()
-}
-
-function modelMapForEdit(): Partial<ModelMap> {
-  const base: ModelMap = editingProfile.value?.model_map ?? {
-    main: null,
-    opus: null,
-    sonnet: null,
-    haiku: null,
-    fable: null,
-    small_fast: null,
-    subagent: null,
-  }
-  return { ...base, main: form.model.trim() === '' ? null : form.model.trim() }
-}
-
-async function save(): Promise<void> {
-  const payloadBase = {
-    name: form.name,
-    base_url: form.base_url.trim() === '' ? null : form.base_url.trim(),
-    auth_kind: form.auth_kind as AuthKind,
-    model_map: modelMapForEdit(),
-    effort: form.effort === '' ? null : (form.effort as EffortLevel),
-    is_default: form.is_default,
-  }
-  const secret = needsCredential.value && form.secret.trim() !== '' ? form.secret : null
-
-  if (editingId.value !== null) {
-    const payload: ProfileUpdatePayload = { ...payloadBase }
-    if (secret !== null) {
-      payload.secret = secret
-    }
-    if (form.clear_secret) {
-      payload.clear_secret = true
-    }
-    const updated = await store.update(editingId.value, payload)
-    if (updated !== null) {
-      closeEditor()
-    }
-    return
-  }
-
-  const payload: ProfileCreatePayload = { ...payloadBase }
-  if (secret !== null) {
-    payload.secret = secret
-  }
-  const created = await store.create(payload)
-  if (created !== null) {
-    closeEditor()
-  }
 }
 
 function selectDefault(profile: Profile): void {
@@ -199,12 +79,6 @@ function selectDefaultById(event: Event): void {
 
 function testProfile(profile: Profile): void {
   void store.runTest(profile.id)
-}
-
-function testEditing(): void {
-  if (editingId.value !== null) {
-    void store.runTest(editingId.value)
-  }
 }
 
 function removeProfile(profile: Profile): void {
@@ -348,75 +222,13 @@ onMounted(() => {
       </li>
     </ul>
 
-    <form v-if="editorOpen" class="editor" data-testid="profile-editor" @submit.prevent="save">
-      <h2>{{ editingId === null ? '新建配置' : '编辑配置' }}</h2>
-      <div class="editor-grid">
-        <label class="field">
-          名称
-          <input v-model="form.name" data-testid="field-name" type="text" autocomplete="off" />
-        </label>
-        <label class="field">
-          Base URL
-          <input v-model="form.base_url" data-testid="field-base-url" type="url" autocomplete="off" />
-        </label>
-        <label class="field">
-          Model
-          <input v-model="form.model" data-testid="field-model" type="text" autocomplete="off" />
-        </label>
-        <label class="field">
-          Effort
-          <select v-model="form.effort" data-testid="field-effort">
-            <option value="">未设置</option>
-            <option value="low">low</option>
-            <option value="medium">medium</option>
-            <option value="high">high</option>
-            <option value="xhigh">xhigh</option>
-            <option value="max">max</option>
-          </select>
-        </label>
-        <label class="field">
-          鉴权方式
-          <select v-model="form.auth_kind" data-testid="field-auth-kind">
-            <option value="auth_token">Bearer token</option>
-            <option value="api_key">API key</option>
-            <option value="none">无鉴权</option>
-          </select>
-        </label>
-        <label v-if="needsCredential" class="field">
-          {{ credentialLabel }}
-          <input
-            v-model="form.secret"
-            data-testid="field-secret"
-            type="password"
-            autocomplete="off"
-            :placeholder="secretPlaceholder"
-          />
-        </label>
-      </div>
-      <label v-if="needsCredential && editingProfile?.has_secret === true" class="checkbox">
-        <input v-model="form.clear_secret" type="checkbox" /> 清除已保存的凭据
-      </label>
-      <label class="checkbox">
-        <input v-model="form.is_default" type="checkbox" /> 设为默认
-      </label>
-      <p v-if="editingId !== null" class="hint">
-        Doctor：{{ statusLabel[store.doctorState(editingId)] }}
-        {{ store.doctorDetail(editingId) }}
-      </p>
-      <div class="editor-actions">
-        <button
-          v-if="editingId !== null"
-          type="button"
-          data-testid="editor-test"
-          :disabled="store.running[editingId]"
-          @click="testEditing"
-        >
-          测试连接
-        </button>
-        <button type="submit" data-testid="save-profile">保存</button>
-        <button type="button" @click="closeEditor">取消</button>
-      </div>
-    </form>
+    <ProfileForm
+      v-if="editorOpen"
+      :key="editingProfile?.id ?? 'new'"
+      :profile="editingProfile"
+      @saved="closeEditor"
+      @cancel="closeEditor"
+    />
 
     <section v-if="store.preview" class="import" data-testid="import-panel">
       <h2>从 CC Switch 导入</h2>
@@ -503,8 +315,6 @@ onMounted(() => {
 }
 
 .default-select,
-.field input,
-.field select,
 .auth-row input {
   block-size: var(--control-h);
   padding-inline: var(--sp-2);
@@ -516,8 +326,6 @@ onMounted(() => {
 }
 
 .default-select:focus,
-.field input:focus,
-.field select:focus,
 .auth-row input:focus {
   outline: var(--bw) solid var(--accent);
   outline-offset: var(--bw);
@@ -556,7 +364,6 @@ onMounted(() => {
 }
 
 .auth,
-.editor,
 .import {
   padding: var(--sp-3);
   border: var(--bw) solid var(--border);
@@ -645,28 +452,6 @@ onMounted(() => {
 
 .doctor-detail {
   color: var(--text-dim);
-}
-
-.field {
-  display: grid;
-  gap: var(--sp-1);
-  min-inline-size: 0;
-  color: var(--text-dim);
-  font-size: var(--fs-xs);
-}
-
-.editor-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
-  gap: var(--sp-3);
-}
-
-.checkbox {
-  display: flex;
-  gap: var(--sp-1);
-  align-items: center;
-  margin-block: var(--sp-2);
-  font-size: var(--fs-sm);
 }
 
 .config button {

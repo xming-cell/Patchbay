@@ -35,7 +35,8 @@ describe('App shell', () => {
     expect(wrapper.find('.shell').exists()).toBe(true)
     expect(wrapper.find('.rail').exists()).toBe(true)
     expect(wrapper.text()).toContain('Claude Code')
-    expect(wrapper.text()).toContain('还没有默认配置')
+    expect(wrapper.find('[data-testid="onboarding-wizard"]').exists()).toBe(true)
+    expect(wrapper.text()).toContain('先配好一份 AI 配置')
     expect(wrapper.find('textarea').attributes('disabled')).toBeDefined()
 
     wrapper.unmount()
