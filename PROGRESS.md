@@ -4,10 +4,11 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 017 端口详情与释放（2026-12-07 收卡）：后端新增 `services/port_risk.py` 三档判定与 `POST /api/ports/kill`（403 blocked / 409 PID 变化 / 幂等 `killed:false`），前端右侧抽屉、二次确认框、结束即刷新；`check.py` 0（后端 35 个端口用例，前端 21 文件 / 97 测试）。
+- 017b 降低读取成本（2026-12-07 收卡）：`log.md` 文件表加「关键位置」列、`spec.md` 加「实现要点」节（`guard spec` 强制）、`check.py` 支持 `--only`/`--quiet`、`decision-log.md` 顶部 32 条一句话索引；这些约定同步进 `docs/guides/scaffold.md`（代码块与仓库逐字一致）；`check.py` 0（后端 314 passed / 前端 21 文件 97 测试）。
 - 最后更新：2026-12-07
 
 ## 未决问题
+- 017b 事故：改 `docs/plan/decision-log.md` 顶部索引时误把 ADR-029～032 正文截掉，已从 HEAD 重建并核对 32 条 ADR + 索引齐全；以后改大文件前先 `git diff` 或复制备份。
 - 017 改断言记录：`frontend/src/__tests__/PortsView.spec.ts` 状态点 `title` 由「进程信息可读」改为后端 `risk_reason`，受限行 `data-state` 由 `warn` 改 `fail`；属 017 T5/T8 三态语义变更，未放宽其它断言。
 - 015 改断言记录：`frontend/src/__tests__/App.spec.ts` 与 `AiView.spec.ts` 原断言的「还没有默认配置」旧空态已被向导取代，改为断言向导渲染 + 跳过不持久化；属结构性替换，未放宽其它断言。
 - 023 改断言记录：`frontend/src/__tests__/ComposerBar.spec.ts` 旧用例「inserts @ at the caret」断言的正是缺陷行为（只插裸 `@`），现改为 stub FilePicker 后断言插入 `hello@src/a.ts `；属需求变更，未放宽其它断言。

@@ -12,6 +12,13 @@
 - [ ] T2 <可被判定的结果，不要写"代码质量好"这种无法验收的话>
 - [ ] T3 <每个新行为至少一条>
 
+## 实现要点（实现期照抄这一节，不用回读 DoD）
+
+- 新函数：`backend/src/app/services/ports.py` 的 `kill(pid: int, create_time: float) -> KillResult`
+- 新字段：`risk_level: Literal['safe', 'caution', 'blocked']`；`connections: int | None`
+- 错误码：`port_process_blocked`（403）、`port_process_changed`（409）
+- 无：纯文档或配置卡就写这一行，别留空
+
 ## 范围
 
 ```scope

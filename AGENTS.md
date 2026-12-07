@@ -7,6 +7,7 @@
 | 目的 | 命令 |
 |---|---|
 | 一键验收（唯一完成信号） | `uv run python scripts/check.py` |
+| 只跑一段 / 只看结论 | `uv run python scripts/check.py --only backend`／`--quiet`（开发中自查，不替代收卡全量） |
 | 单测某个文件 | `cd backend; uv run pytest tests/test_health.py -q` |
 | 起服务 | `cd backend; uv run python -m app.dev`（热重载；Windows 必须用这个，见 TROUBLESHOOTING）／ `cd frontend; pnpm dev` |
 | 重建文件地图 | `uv run python scripts/map.py` |
@@ -28,8 +29,9 @@
 ## 开卡（四步，一步别省）
 1. 把 `specs/_template/` 复制成 `specs/NNN-短名/`。
 2. 填 `spec.md`：DoD 写成可勾选清单；scope 优先写**具体文件路径**，确实整目录才写 glob；
-   边界用例至少 3 条。
-3. 填 `log.md`：先写**预测**要碰的文件与一句话作用；还没建的文件标 `（待建）`。
+   边界用例至少 3 条；再补「实现要点」：新函数签名、新字段名、错误码，实现期照抄不回读 DoD。
+3. 填 `log.md`：先写**预测**要碰的文件、一句话作用与「关键位置」（行号区间或函数名，实现期只读那一段）；
+   还没建的文件标 `（待建）`。
 4. 把 `specs/CURRENT` 改成 `NNN`。
 
 ## 收卡（四步）
@@ -55,9 +57,9 @@
 | 文件 | 只写 | 不写 |
 |---|---|---|
 | `PROGRESS.md` | **最后一条**当前状态快照（新条顶掉旧条，不追加按卡流水）、未决问题、下一步；上限 30 行 | 已完成清单、历史、逐卡进度记录 |
-| `docs/plan/decision-log.md` | 已拍板决策的 ADR：背景、决定、代价、已否决方案 | 进度、未决问题、实现细节 |
-| `specs/<卡>/spec.md` | 这张卡要什么、边界、验收记录 | 其它卡的事 |
-| `specs/<卡>/log.md` | 这张卡碰了哪些文件、为什么 | 需求讨论 |
+| `docs/plan/decision-log.md` | 已拍板决策的 ADR + 顶部一句话索引（背景、决定、代价、已否决方案） | 进度、未决问题、实现细节 |
+| `specs/<卡>/spec.md` | 这张卡要什么、边界、实现要点、验收记录 | 其它卡的事 |
+| `specs/<卡>/log.md` | 这张卡碰了哪些文件、为什么、关键位置 | 需求讨论 |
 | `docs/plan/file-map.md` | 由 `map.py` 自动生成，别手改 | — |
 | `TROUBLESHOOTING.md` | 现象 → 原因 → 解决，只增不删 | 进度、计划 |
 | `docs/plan/plan.md` | 总计划、里程碑、覆盖矩阵、待拍板；上限 200 行 | 单卡细节 |

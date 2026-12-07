@@ -1,7 +1,7 @@
 """硬门禁：把 AGENTS.md 里"零例外"的规则变成可执行断言。
 
 三个检查：
-  spec       当前任务卡的结构是否完整（spec.md + log.md 齐全、无 tasks.md、文件表非空
+  spec       当前任务卡的结构是否完整（spec.md + log.md 齐全、无 tasks.md、spec.md 有「实现要点」节、文件表非空
              且路径真实存在）；顺带守住 PROGRESS.md 行数上限与 TROUBLESHOOTING 的格式
   scope      改动是否越出当前任务卡 specs/<CURRENT>/spec.md 的 scope 块
   forbidden  源码里是否有被禁写法（type: ignore / as any / .skip ...）
@@ -44,6 +44,11 @@ ALWAYS_ALLOWED: tuple[str, ...] = (
 
 # PROGRESS.md 只记最后一条状态 + 未决问题 + 下一步；超了就说明它又开始记历史了
 PROGRESS_MAX_LINES = 30
+
+# 文件表第四列：实现期只读这一段，避免把整个文件读进上下文
+FILE_MAP_WHERE = "关键位置"
+# spec 里照抄签名与字段名的一节，实现期不用回读 DoD
+SPEC_REQUIRED_SECTION = "## 实现要点"
 
 # 只扫这些目录：既覆盖源码，又不会把 .venv / node_modules 扫进来
 SCAN_ROOTS: tuple[str, ...] = ("backend/src", "backend/tests", "frontend/src")
@@ -208,6 +213,20 @@ def file_map_rows(text: str) -> list[tuple[str, str]]:
     return parse_table_rows(head)
 
 
+
+
+def file_map_header(text: str) -> list[str]:
+    """取文件表的表头单元格；没有表头时返回空列表。"""
+    head = text.split("\n## ", 1)[0]
+    for line in head.splitlines():
+        stripped = line.strip()
+        if not stripped.startswith("|"):
+            continue
+        cells = [cell.strip() for cell in stripped.strip("|").split("|")]
+        if cells and cells[0].strip().strip("`").strip() == "文件":
+            return cells
+    return []
+
 def parse_sections(text: str) -> list[tuple[str, str]]:
     """按 ### 标题切段 -> [(标题, 正文)]。"""
     sections: list[tuple[str, list[str]]] = []
@@ -230,11 +249,27 @@ def check_task_card(task_dir: Path) -> bool:
         print(f"[FAIL] {rel}/tasks.md is retired; merge it into spec.md", flush=True)
         ok = False
 
+    spec_file = task_dir / "spec.md"
+    if spec_file.is_file():
+        spec_text = spec_file.read_text(encoding="utf-8-sig")
+        if SPEC_REQUIRED_SECTION not in spec_text:
+            print(f"[FAIL] {rel}/spec.md has no {SPEC_REQUIRED_SECTION} section", flush=True)
+            print("      copy it from specs/_template/spec.md:", flush=True)
+            print("      signatures and field names go there, so DoD need not be re-read", flush=True)
+            ok = False
     log_file = task_dir / "log.md"
     if not log_file.is_file():
         return ok
 
-    rows = file_map_rows(log_file.read_text(encoding="utf-8-sig"))
+    log_text = log_file.read_text(encoding="utf-8-sig")
+    header = file_map_header(log_text)
+    if header and FILE_MAP_WHERE not in " ".join(header):
+        print(f"[FAIL] {rel}/log.md file map lacks the {FILE_MAP_WHERE} column", flush=True)
+        print("      it keeps the next session from re-reading whole files;", flush=True)
+        print("      see specs/_template/log.md", flush=True)
+        ok = False
+
+    rows = file_map_rows(log_text)
     if not rows:
         print(f"[FAIL] {rel}/log.md has no file map row (| file | action | purpose |)", flush=True)
         return False
