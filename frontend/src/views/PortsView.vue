@@ -1,8 +1,16 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 
 import { ApiError } from '../api/client'
-import { fetchPorts, type PortProtocol, type PortsSnapshot } from '../api/ports'
+import {
+  fetchPorts,
+  killPortProcess,
+  type PortProtocol,
+  type PortRow,
+  type PortsSnapshot,
+} from '../api/ports'
+import KillConfirmDialog from '../components/ports/KillConfirmDialog.vue'
+import PortDrawer from '../components/ports/PortDrawer.vue'
 import PortsTable from '../components/ports/PortsTable.vue'
 
 type ProtocolFilter = 'all' | PortProtocol
@@ -13,6 +21,11 @@ const error = ref('')
 const search = ref('')
 const protocolFilter = ref<ProtocolFilter>('all')
 const lastRefreshed = ref('')
+const selected = ref<PortRow | null>(null)
+const confirmOpen = ref(false)
+const killing = ref(false)
+const notice = ref('')
+const killError = ref('')
 
 const protocolOptions: ReadonlyArray<{ value: ProtocolFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -88,6 +101,66 @@ function clearFilters(): void {
   protocolFilter.value = 'all'
 }
 
+function sameRow(a: PortRow, b: PortRow): boolean {
+  return a.port === b.port && a.protocol === b.protocol && a.address === b.address && a.pid === b.pid
+}
+
+function selectRow(row: PortRow): void {
+  selected.value = row
+  notice.value = ''
+  killError.value = ''
+}
+
+function closeDetail(): void {
+  selected.value = null
+  confirmOpen.value = false
+}
+
+function requestKill(): void {
+  const row = selected.value
+  if (row === null || row.risk_level === 'blocked') {
+    return
+  }
+  killError.value = ''
+  confirmOpen.value = true
+}
+
+async function confirmKill(): Promise<void> {
+  const row = selected.value
+  if (row === null || row.pid === null || killing.value) {
+    return
+  }
+  killing.value = true
+  killError.value = ''
+  try {
+    const result = await killPortProcess(row.pid, row.create_time)
+    confirmOpen.value = false
+    selected.value = null
+    notice.value = result.killed
+      ? `已结束 PID ${result.pid}，端口 ${row.port} 已释放`
+      : `PID ${result.pid} 已不存在，端口 ${row.port} 已释放`
+    await load()
+  } catch (cause) {
+    confirmOpen.value = false
+    killError.value = messageOf(cause)
+  } finally {
+    killing.value = false
+  }
+}
+
+watch(filteredRows, (next) => {
+  if (selected.value === null) {
+    return
+  }
+  const current: PortRow = selected.value
+  const match = next.find((row) => sameRow(row, current))
+  if (match === undefined) {
+    closeDetail()
+    return
+  }
+  selected.value = match
+})
+
 onMounted(() => {
   void load()
 })
@@ -99,9 +172,9 @@ onMounted(() => {
       <div class="title-block">
         <div class="title-row">
           <h1>端口</h1>
-          <span class="readonly-badge">只读</span>
+          <span class="readonly-badge">可释放</span>
         </div>
-        <p class="lead">本机正在监听的 TCP 与 UDP 端口；本页不会结束任何进程。</p>
+        <p class="lead">本机正在监听的 TCP 与 UDP 端口；点开一行查看进程详情，必要时结束进程以释放端口。</p>
       </div>
       <div class="head-actions">
         <span v-if="lastRefreshed" class="refreshed" data-testid="ports-refreshed-at">
@@ -124,6 +197,10 @@ onMounted(() => {
         重试
       </button>
     </p>
+
+    <p v-if="notice" class="notice" role="status" data-testid="kill-notice">{{ notice }}</p>
+
+    <p v-if="killError" class="kill-error" role="alert" data-testid="kill-error">{{ killError }}</p>
 
     <div v-if="initialLoading" class="skeleton" data-testid="ports-skeleton" aria-busy="true">
       <div v-for="row in 6" :key="row" class="skeleton-row" />
@@ -165,8 +242,29 @@ onMounted(() => {
         <button type="button" data-testid="clear-filters" @click="clearFilters">清空搜索</button>
       </section>
 
-      <PortsTable v-else-if="filteredRows.length > 0" :rows="filteredRows" />
+      <PortsTable
+        v-else-if="filteredRows.length > 0"
+        :rows="filteredRows"
+        :selected="selected"
+        @select="selectRow"
+      />
     </template>
+
+    <PortDrawer
+      :open="selected !== null"
+      :row="selected"
+      :busy="killing"
+      @close="closeDetail"
+      @kill="requestKill"
+    />
+
+    <KillConfirmDialog
+      :open="confirmOpen"
+      :row="selected"
+      :busy="killing"
+      @cancel="confirmOpen = false"
+      @confirm="confirmKill"
+    />
   </main>
 </template>
 
@@ -348,6 +446,22 @@ onMounted(() => {
 
 .empty p {
   margin: 0;
+  color: var(--text);
+}
+
+.notice {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: calc(var(--bw) * 3) solid var(--ok);
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.kill-error {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: calc(var(--bw) * 3) solid var(--danger);
+  background: var(--surface-2);
   color: var(--text);
 }
 </style>

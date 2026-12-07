@@ -8,7 +8,7 @@ const props = withDefaults(
     open: boolean
     title: string
     variant?: 'drawer' | 'center'
-    size?: 'config' | 'settings' | 'center'
+    size?: 'config' | 'settings' | 'center' | 'port'
     closeLabel?: string
   }>(),
   {
@@ -130,6 +130,11 @@ onBeforeUnmount(() => {
   border: var(--bw) solid var(--border);
   border-radius: var(--r-lg);
   box-shadow: var(--shadow-overlay);
+}
+
+.dialog-port {
+  inline-size: var(--port-drawer-w);
+  max-inline-size: 100%;
 }
 
 .dialog-head {

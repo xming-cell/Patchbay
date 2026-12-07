@@ -4,10 +4,11 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 016b 端口页布局修正（2026-12-07）：去掉 72rem 宽度上限、表格撑满内容区（窄屏横向滚动）、六列固定宽（5 / 5 / 12 / 5 / 14rem + 命令行自适应）、进程列独立省略容器、受限文字徽章改为行首状态点（绿 = 可读 / 黄 = 受限，红留给 017 风险判定）；命令行与进程名保留完整 `title`。`check.py` 退出码 0（89 前端测试）。
+- 017 端口详情与释放（2026-12-07 收卡）：后端新增 `services/port_risk.py` 三档判定与 `POST /api/ports/kill`（403 blocked / 409 PID 变化 / 幂等 `killed:false`），前端右侧抽屉、二次确认框、结束即刷新；`check.py` 0（后端 35 个端口用例，前端 21 文件 / 97 测试）。
 - 最后更新：2026-12-07
 
 ## 未决问题
+- 017 改断言记录：`frontend/src/__tests__/PortsView.spec.ts` 状态点 `title` 由「进程信息可读」改为后端 `risk_reason`，受限行 `data-state` 由 `warn` 改 `fail`；属 017 T5/T8 三态语义变更，未放宽其它断言。
 - 015 改断言记录：`frontend/src/__tests__/App.spec.ts` 与 `AiView.spec.ts` 原断言的「还没有默认配置」旧空态已被向导取代，改为断言向导渲染 + 跳过不持久化；属结构性替换，未放宽其它断言。
 - 023 改断言记录：`frontend/src/__tests__/ComposerBar.spec.ts` 旧用例「inserts @ at the caret」断言的正是缺陷行为（只插裸 `@`），现改为 stub FilePicker 后断言插入 `hello@src/a.ts `；属需求变更，未放宽其它断言。
 - 012/014/005 的改断言记录已在各自收卡时写明（012 换显式 Selector 循环；014 透传 ThinkingDelta；005 PATH 空条目 1→2），本卡不重复。
@@ -18,6 +19,7 @@
 - Windows Job Object 未实机跑：在 Windows 执行 `cd backend; uv run pytest tests/test_chat_process.py -q`，结果补进 007 的 spec。
 - WSL 数据源已拍板（ADR-031）：端口 / 环境变量 / 全局包都要覆盖 WSL 发行版，排 024；开发机仍是 Linux，CC Switch DB / `~/.claude` 路径用 `PATCHBAY_CC_SWITCH_DB` 覆盖。
 - 本地前端 401：直接开 `localhost:5173` 不带 token，需粘贴或用 `?token=`；是否给 Vite dev 注入 token 待定。
+- 017 未做 PyInstaller 实机验证 psutil 新字段（随下次 Windows 打包确认，不阻塞）。
 
 ## 下一步
-- 017 端口详情与释放：按 ADR-032 做右侧抽屉、风险三档（进程身份 + 端口黑名单兜底）、仅当前用户进程可结束；行选中与确认框（见 `docs/plan/plan2.md`、ADR-032）。
+- 018 `/packages`：全局包列表与卸载边界（按 plan2 §5）；开工照例开卡、读 ADR 与 016 的 rail 约定。

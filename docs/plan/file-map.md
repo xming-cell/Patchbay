@@ -2,7 +2,7 @@
 
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号 -> 读 `specs/<卡>/spec.md`。
-> 覆盖 18 张卡、382 行。
+> 覆盖 19 张卡、404 行。
 
 | 文件 | 卡 | 动作 | 作用 |
 |---|---|---|---|
@@ -29,6 +29,7 @@
 | PROGRESS.md | 015 | 修改 | 当前状态换成 015，补改断言记录与连通检测 bug 待办 |
 | PROGRESS.md | 016 | 修改 | 收卡时把当前状态换成 016 |
 | PROGRESS.md | 016b | 修改 | 当前状态快照与下一步 |
+| PROGRESS.md | 017 | 修改 | 当前状态、未决问题与下一步 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |
 | README.md | 002 | 修改 | v7 范围与限制 |
@@ -50,6 +51,7 @@
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |
 | backend/src/app/api/history.py | 010 | 新建 | `/api/history` 列表、详情、归档、取消归档；Bearer 校验 |
 | backend/src/app/api/ports.py | 016 | 新建 | `GET /api/ports`，只做校验与转发 |
+| backend/src/app/api/ports.py | 017 | 修改 | 新增 POST /api/ports/kill |
 | backend/src/app/api/profiles.py | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |
 | backend/src/app/api/system.py | 011 | 新建 | `GET /api/app/version` 与 `POST /api/app/shutdown` |
 | backend/src/app/api/workspaces.py | 009 | 新建 | 工作区目录浏览的 HTTP 入口 |
@@ -78,6 +80,8 @@
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |
 | backend/src/app/repositories/history.py | 010 | 新建 | SQLite 建表/迁移/备份/损坏检测；conversation 与 message 的读写 |
 | backend/src/app/repositories/port_probe.py | 016 | 新建 | psutil 的 OS 边界：抓监听 socket，逐 pid 读进程名与命令行，失败标受限 |
+| backend/src/app/repositories/port_probe.py | 017 | 修改 | 采集 exe / 用户 / 父进程 / 启动时间 / 连接数 / 是否 Patchbay 进程 |
+| backend/src/app/repositories/process_control.py | 017 | 新建 | 结束进程的 OS 边界：terminate → 2s → kill |
 | backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |
 | backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |
@@ -88,6 +92,7 @@
 | backend/src/app/schemas/env.py | 005 | 新建 | EnvScope / EnvVariable / PathEntry / 导出 / open-editor 的 Pydantic 模型 |
 | backend/src/app/schemas/history.py | 010 | 新建 | 历史列表/详情/消息/归档响应的 Pydantic 模型 |
 | backend/src/app/schemas/ports.py | 016 | 新建 | `PortRow` / `PortsSnapshot` 的 Pydantic 模型与协议、地址族枚举 |
+| backend/src/app/schemas/ports.py | 017 | 修改 | PortRow 增详情与风险字段；新增 KillRequest / KillResult |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |
 | backend/src/app/schemas/workspace.py | 009 | 新建 | 目录、父级、快捷入口的响应模型 |
 | backend/src/app/schemas/workspace.py | 023 | 修改 | 条目增加 kind（dir/file），默认 dir 保持 009 兼容 |
@@ -105,7 +110,9 @@
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |
 | backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |
 | backend/src/app/services/history.py | 010 | 新建 | 历史业务规则：快照、归档、状态迁移、只读降级、回放数据组装 |
+| backend/src/app/services/port_risk.py | 017 | 新建 | 风险三档判定：身份、系统目录、服务宿主、端口提示表 |
 | backend/src/app/services/ports.py | 016 | 新建 | 排序、过滤非法端口、探针失败的 503 归一 |
+| backend/src/app/services/ports.py | 017 | 修改 | 列表逐行定档；结束前按 pid + create_time 复核再执行 |
 | backend/src/app/services/registry.py | 004 | 新建 | Profile CRUD、默认唯一、按 `source_id` 去重、删除级联清 secret |
 | backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |
 | backend/src/app/services/resolver.py | 007 | 修改 | 继承环境改为白名单 |
@@ -142,8 +149,11 @@
 | backend/tests/test_history_service.py | 010 | 新建 | 快照、用户消息即时落盘、turn_end 合并、遗留状态 |
 | backend/tests/test_launcher.py | 011 | 新建 | 端口选择、单实例锁、浏览器等待、显式端口失败 |
 | backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |
+| backend/tests/test_port_risk.py | 017 | 新建 | 判定表逐条用例 |
 | backend/tests/test_ports_api.py | 016 | 新建 | 假探针覆盖排序、受限行、空列表、探针失败 503、未授权 401 |
+| backend/tests/test_ports_api.py | 017 | 修改 | 新字段、kill 的 403 / 409 / 200 / 幂等 / 401 |
 | backend/tests/test_ports_probe.py | 016 | 新建 | 真实 socket 集成：TCP listen / UDP bind 能被探针看到，pid 正确 |
+| backend/tests/test_ports_probe.py | 017 | 修改 | 真实子进程监听 → 详情字段 → 结束 → 端口消失 |
 | backend/tests/test_profiles_api.py | 004 | 新建 | 每个端点的 httpx 用例、错误体形状、T11 只读来源 SHA256 回归 |
 | backend/tests/test_registry.py | 004 | 新建 | CRUD、默认回落、去重、级联删 secret |
 | backend/tests/test_resolver.py | 004 | 新建 | 三个 auth_kind、残留变量清理、模型/强度映射 |
@@ -183,6 +193,7 @@
 | docs/plan/file-map.md | 015 | 修改 | `map.py` 自动重建 |
 | docs/plan/file-map.md | 016 | 修改 | `map.py` 自动重建 |
 | docs/plan/file-map.md | 016b | 自动生成 | map.py 合并本卡文件表 |
+| docs/plan/file-map.md | 017 | 自动生成 | map.py 合并本卡文件表 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |
@@ -236,6 +247,7 @@
 | frontend/src/__tests__/OnboardingWizard.spec.ts | 015 | 新建 | 向导四分支：手动新建校验、CC Switch 导入补 key、Doctor 只展示、无候选回退 |
 | frontend/src/__tests__/PortsView.spec.ts | 016 | 新建 | 列表渲染、筛选、空态、错误、刷新防重入 |
 | frontend/src/__tests__/PortsView.spec.ts | 016b | 修改 | 断言状态点与完整 title，替换受限徽章用例 |
+| frontend/src/__tests__/PortsView.spec.ts | 017 | 修改 | 抽屉 / 确认 / 结束 / 失败用例 |
 | frontend/src/__tests__/SettingsDrawer.spec.ts | 011 | 新建 | 版本/退出按钮的打包态与开发态测试 |
 | frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |
 | frontend/src/__tests__/Timeline.spec.ts | 014 | 新建 | 分组与答案选择的单测 |
@@ -250,6 +262,7 @@
 | frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |
 | frontend/src/api/history.ts | 010 | 新建 | 历史列表/详情/归档/取消归档的 fetch 封装 |
 | frontend/src/api/ports.ts | 016 | 新建 | `/api/ports` 的类型与调用，错误归一为 ApiError |
+| frontend/src/api/ports.ts | 017 | 修改 | 类型扩展 + killPortProcess |
 | frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |
 | frontend/src/api/profiles.ts | 009 | 修改 | 导出 authHeaders，供 chat API 复用 |
 | frontend/src/api/profiles.ts | 011 | 修改 | 启动时抓取 fragment token 的导出函数 |
@@ -280,8 +293,11 @@
 | frontend/src/components/history/HistoryReplay.vue | 010 | 新建 | 只读消息流与工具卡片回放 |
 | frontend/src/components/history/HistoryReplay.vue | 014 | 修改 | 回放复用同一套分组 |
 | frontend/src/components/onboarding/OnboardingWizard.vue | 015 | 新建 | 三步向导：选 / 导入配置 → 补 key → 测试连接（只展示结果，不据其放行） |
+| frontend/src/components/ports/KillConfirmDialog.vue | 017 | 新建 | 结束进程二次确认框 |
+| frontend/src/components/ports/PortDrawer.vue | 017 | 新建 | 右侧详情抽屉 |
 | frontend/src/components/ports/PortsTable.vue | 016 | 新建 | 六列表格、受限 badge、IPv6 方括号、命令行截断 |
 | frontend/src/components/ports/PortsTable.vue | 016b | 修改 | 固定六列宽度、行首状态点、进程名独立省略、命令行 title |
+| frontend/src/components/ports/PortsTable.vue | 017 | 修改 | 行可选中、三态状态点、选中高亮 |
 | frontend/src/components/settings/SettingsDrawer.vue | 006 | 新建 | 偏好设置占位抽屉 |
 | frontend/src/components/settings/SettingsDrawer.vue | 011 | 修改 | 显示版本号与「退出 Patchbay」 |
 | frontend/src/components/shell/AppShell.vue | 006 | 新建 | rail + 主内容布局 |
@@ -294,6 +310,7 @@
 | frontend/src/components/shell/ToolRail.vue | 006 | 新建 | 200px 工具列，仅 Claude Code |
 | frontend/src/components/ui/Button.vue | 006 | 新建 | primary / ghost / danger + 图标按钮 |
 | frontend/src/components/ui/Dialog.vue | 006 | 新建 | 遮罩 + 右侧抽屉 / 居中 |
+| frontend/src/components/ui/Dialog.vue | 017 | 修改 | 新增 size="port" 抽屉宽度 |
 | frontend/src/components/ui/Field.vue | 006 | 新建 | label + input + 错误行 |
 | frontend/src/main.ts | 001 | 新建 | 挂载 Vue 应用 |
 | frontend/src/main.ts | 006 | 修改 | 引入 tokens.css |
@@ -316,6 +333,7 @@
 | frontend/src/stores/workspaces.ts | 009 | 新建 | 当前工作区、目录列表、最近 5 个（localStorage） |
 | frontend/src/style.css | 001 | 新建 | 全局样式 |
 | frontend/src/styles/tokens.css | 006 | 新建 | tokens 唯一来源 + 旧变量兼容别名 |
+| frontend/src/styles/tokens.css | 017 | 修改 | 新增 --port-drawer-w |
 | frontend/src/utils/timeline.ts | 014 | 新建 | 按用户消息分段，选出回答与过程项 |
 | frontend/src/views/AiView.vue | 006 | 新建 | AI 三栏骨架、空态与禁用输入 |
 | frontend/src/views/AiView.vue | 007 | 修改 | T10：顶栏移入对话列，工具列独立成列 |
@@ -335,6 +353,7 @@
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |
 | frontend/src/views/PortsView.vue | 016 | 新建 | 页头、刷新、搜索与协议筛选、加载/空/错误/无匹配态 |
 | frontend/src/views/PortsView.vue | 016b | 修改 | 去掉 72rem 宽度上限，页面撑满内容区 |
+| frontend/src/views/PortsView.vue | 017 | 修改 | 行选中、抽屉、确认框、结束提示与刷新 |
 | frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |
@@ -371,6 +390,8 @@
 | specs/016-ports-page/spec.md | 016 | 新建 | 本卡验收标准、scope、边界与验收记录 |
 | specs/016b-ports-layout/log.md | 016b | 新建 | 本卡文件地图 |
 | specs/016b-ports-layout/spec.md | 016b | 新建 | 本卡验收标准与记录 |
+| specs/017-port-detail-release/log.md | 017 | 新建 | 本卡文件地图 |
+| specs/017-port-detail-release/spec.md | 017 | 新建 | 本卡验收标准与记录 |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |
@@ -387,4 +408,5 @@
 | specs/CURRENT | 015 | 修改 | 指向 015 |
 | specs/CURRENT | 016 | 修改 | 指向 016 |
 | specs/CURRENT | 016b | 修改 | 指向 016b |
+| specs/CURRENT | 017 | 修改 | 指向 017 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |

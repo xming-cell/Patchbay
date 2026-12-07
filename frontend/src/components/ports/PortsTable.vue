@@ -1,7 +1,17 @@
 <script setup lang="ts">
-import type { PortRow } from '../../api/ports'
+import type { PortRow, RiskLevel } from '../../api/ports'
 
-defineProps<{ rows: PortRow[] }>()
+const props = defineProps<{ rows: PortRow[]; selected?: PortRow | null }>()
+
+const emit = defineEmits<{
+  select: [row: PortRow]
+}>()
+
+const DOT_STATE: Record<RiskLevel, string> = {
+  safe: 'pass',
+  caution: 'warn',
+  blocked: 'fail',
+}
 
 function displayAddress(row: PortRow): string {
   if (row.family === 'ipv6' && !row.address.startsWith('[')) {
@@ -14,8 +24,16 @@ function displayOrDash(value: string): string {
   return value.trim() === '' ? '—' : value
 }
 
+function dotState(row: PortRow): string {
+  return DOT_STATE[row.risk_level] ?? 'warn'
+}
+
 function statusTitle(row: PortRow): string {
-  return row.restricted ? '进程信息不可读' : '进程信息可读'
+  return row.risk_reason !== '' ? row.risk_reason : '进程信息可读'
+}
+
+function isSelected(row: PortRow): boolean {
+  return props.selected != null && props.selected === row
 }
 </script>
 
@@ -37,6 +55,12 @@ function statusTitle(row: PortRow): string {
           v-for="row in rows"
           :key="row.port + '-' + row.protocol + '-' + row.address + '-' + (row.pid ?? 'none')"
           data-testid="port-row"
+          :data-selected="isSelected(row) ? 'true' : 'false'"
+          :class="{ selected: isSelected(row) }"
+          tabindex="0"
+          @click="emit('select', row)"
+          @keydown.enter="emit('select', row)"
+          @keydown.space.prevent="emit('select', row)"
         >
           <td class="mono">{{ row.port }}</td>
           <td>{{ row.protocol.toUpperCase() }}</td>
@@ -48,7 +72,7 @@ function statusTitle(row: PortRow): string {
                 class="status-dot"
                 role="img"
                 data-testid="port-status-dot"
-                :data-state="row.restricted ? 'warn' : 'pass'"
+                :data-state="dotState(row)"
                 :title="statusTitle(row)"
                 :aria-label="statusTitle(row)"
               />
@@ -106,10 +130,20 @@ function statusTitle(row: PortRow): string {
 
 .ports-table tbody tr {
   block-size: calc(var(--sp-5) + var(--sp-3));
+  cursor: pointer;
 }
 
 .ports-table tbody tr:hover {
   background: var(--surface-2);
+}
+
+.ports-table tbody tr.selected {
+  background: var(--accent-bg);
+  box-shadow: inset calc(var(--bw) * 2) 0 0 var(--accent);
+}
+
+.ports-table tbody tr.selected:hover {
+  background: var(--accent-bg);
 }
 
 .ports-table th:nth-child(1),

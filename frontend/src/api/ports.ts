@@ -3,6 +3,7 @@ import { getLocalToken } from './profiles'
 
 export type PortProtocol = 'tcp' | 'udp'
 export type AddressFamily = 'ipv4' | 'ipv6'
+export type RiskLevel = 'safe' | 'caution' | 'blocked'
 
 export interface PortRow {
   port: number
@@ -12,7 +13,16 @@ export interface PortRow {
   pid: number | null
   process_name: string
   cmdline: string
+  exe: string
+  username: string
+  ppid: number | null
+  parent_name: string
+  create_time: number
+  connections: number | null
+  is_patchbay: boolean
   restricted: boolean
+  risk_level: RiskLevel
+  risk_reason: string
 }
 
 export interface PortsSnapshot {
@@ -22,14 +32,19 @@ export interface PortsSnapshot {
   rows: PortRow[]
 }
 
-async function call<T>(path: string): Promise<T> {
-  const headers: Record<string, string> = {}
+export interface KillResult {
+  pid: number
+  killed: boolean
+}
+
+async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
+  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   const token = getLocalToken()
   if (token) {
     headers.Authorization = 'Bearer ' + token
   }
   try {
-    return await requestJson<T>(path, { headers })
+    return await requestJson<T>(path, { ...init, headers })
   } catch (error) {
     if (error instanceof ApiError) {
       throw error
@@ -41,4 +56,11 @@ async function call<T>(path: string): Promise<T> {
 
 export function fetchPorts(): Promise<PortsSnapshot> {
   return call<PortsSnapshot>('/api/ports')
+}
+
+export function killPortProcess(pid: number, createTime: number): Promise<KillResult> {
+  return call<KillResult>('/api/ports/kill', {
+    method: 'POST',
+    body: JSON.stringify({ pid, create_time: createTime }),
+  })
 }
