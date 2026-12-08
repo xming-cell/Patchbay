@@ -55,37 +55,15 @@ describe('SettingsDrawer', () => {
     expect(wrapper.text()).not.toContain('0.1.0')
   })
 
-  it('shows the version and the quit button when packaged', async () => {
+  it('shows the version and points quitting at the rail in a packaged build', async () => {
     stubFetch({ version: '0.1.0', packaged: true })
 
     const wrapper = mountDrawer()
     await flushPromises()
 
     expect(wrapper.text()).toContain('0.1.0')
-    expect(wrapper.text()).toContain('退出 Patchbay')
-  })
-
-  it('asks the server to shut down with the bearer token', async () => {
-    stubFetch({ version: '0.1.0', packaged: true })
-    const wrapper = mountDrawer()
-    await flushPromises()
-
-    stubFetch({ status: 'shutting_down' })
-    const quit = wrapper
-      .findAll('button')
-      .find((button) => button.text().includes('退出 Patchbay'))
-    expect(quit).toBeDefined()
-    await quit?.trigger('click')
-    await flushPromises()
-
-    expect(calls).toHaveLength(1)
-    const [shutdownCall] = calls
-    if (!shutdownCall) {
-      throw new Error('expected a shutdown request')
-    }
-    expect(shutdownCall.url).toBe('/api/app/shutdown')
-    expect(shutdownCall.init?.method).toBe('POST')
-    const headers = shutdownCall.init?.headers as Record<string, string>
-    expect(headers.Authorization).toBe('Bearer test-token')
+    expect(wrapper.text()).toContain('左侧导航底部的「退出」按钮')
+    expect(wrapper.text()).not.toContain('退出 Patchbay')
+    expect(calls.map((call) => call.url)).toEqual(['/api/app/version'])
   })
 })

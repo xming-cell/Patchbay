@@ -1,5 +1,7 @@
 # 总计划
 
+> **已被 [`plan2.md`](plan2.md) 取代（2026-12-08）**，本文件仅存档 v1 计划历史。
+
 > 状态：v7 · 2026-11-30。本文件只回答「做什么、为什么这么切、按什么顺序」。
 > 单卡细节在 `specs/NNN-*/`；前端 IA / 线框 / tokens 在 `docs/plan/frontend-plan.md`；
 > 决策理由在 `docs/plan/decision-log.md`。计划变更改本文件；本文件上限 200 行。

@@ -30,6 +30,9 @@ function row(overrides: Partial<PortRow> = {}): PortRow {
     create_time: 1700000000,
     connections: 3,
     is_patchbay: false,
+    is_self: false,
+    is_wsl_relay: false,
+    wsl: null,
     restricted: false,
     risk_level: 'safe',
     risk_reason: '',
@@ -124,7 +127,7 @@ describe('PortsView', () => {
     ])
   })
 
-  it('marks restricted rows with a fail dot and the backend reason', async () => {
+  it('marks restricted rows with a warn dot and a 受限 badge', async () => {
     installFetch(() =>
       makeResponse(
         snapshot([
@@ -138,8 +141,8 @@ describe('PortsView', () => {
             ppid: null,
             parent_name: '',
             restricted: true,
-            risk_level: 'blocked',
-            risk_reason: '进程信息不可读，无法判断是否可结束',
+            risk_level: 'caution',
+            risk_reason: '进程信息受限，结束前请确认',
           }),
         ]),
       ),
@@ -150,10 +153,147 @@ describe('PortsView', () => {
 
     const tableRow = wrapper.get('[data-testid="port-row"]')
     const dot = tableRow.get('[data-testid="port-status-dot"]')
-    expect(dot.attributes('data-state')).toBe('fail')
-    expect(dot.attributes('title')).toBe('进程信息不可读，无法判断是否可结束')
-    expect(tableRow.find('[data-testid="restricted-badge"]').exists()).toBe(false)
+    expect(dot.attributes('data-state')).toBe('warn')
+    expect(dot.attributes('title')).toBe('进程信息受限，结束前请确认')
+    const badge = tableRow.get('[data-testid="restricted-badge"]')
+    expect(badge.text()).toBe('受限')
     expect(tableRow.text()).toContain('—')
+  })
+
+  it('routes a self row to the quit dialog and posts shutdown', async () => {
+    const fetchMock = vi
+      .fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(
+        makeResponse(
+          snapshot([
+            row({
+              port: 17420,
+              pid: 900,
+              is_patchbay: true,
+              is_self: true,
+              risk_level: 'blocked',
+              risk_reason: 'Patchbay 自身端口，请用「退出并释放」',
+            }),
+          ]),
+        ),
+      )
+      .mockResolvedValueOnce(makeResponse({ status: 'shutting_down' }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.get('[data-testid="port-row"]').trigger('click')
+    await nextTick()
+
+    const action = wrapper.get('[data-testid="kill-process"]')
+    expect(action.text()).toBe('退出并释放')
+    expect(action.attributes('disabled')).toBeUndefined()
+
+    await action.trigger('click')
+    await nextTick()
+
+    expect(wrapper.find('[data-testid="kill-confirm"]').exists()).toBe(false)
+    expect(wrapper.find('[data-testid="quit-dialog"]').exists()).toBe(true)
+    expect(wrapper.get('[data-testid="quit-dialog"]').text()).toContain('进行中的对话会中断')
+    expect(wrapper.text()).toContain('退出并释放端口 17420')
+
+    await wrapper.get('[data-testid="quit-confirm"]').trigger('click')
+    await flushPromises()
+
+    expect(fetchMock.mock.calls[1]?.[0]).toBe('/api/app/shutdown')
+    expect(fetchMock.mock.calls[1]?.[1]?.method).toBe('POST')
+  })
+
+  it('shows the WSL app in the table and kills the inner pid', async () => {
+    const relay = row({
+      port: 3080,
+      pid: 5150,
+      process_name: 'wslrelay.exe',
+      cmdline: '',
+      exe: 'C:/Windows/System32/wslrelay.exe',
+      is_wsl_relay: true,
+      wsl: {
+        distro: 'Ubuntu-24.04',
+        pid: 1070,
+        name: 'dsh',
+        cmdline: 'node /home/dev/.npm-global/bin/dsh --port 3080',
+        exe: '/usr/local/bin/node',
+        username: 'dev',
+      },
+      risk_level: 'safe',
+      risk_reason: '当前用户可结束',
+    })
+    const fetchMock = vi
+      .fn<(input: RequestInfo | URL, init?: RequestInit) => Promise<Response>>()
+      .mockResolvedValueOnce(makeResponse(snapshot([relay])))
+      .mockResolvedValueOnce(
+        makeResponse({ distro: 'Ubuntu-24.04', pid: 1070, killed: true }),
+      )
+      .mockResolvedValueOnce(makeResponse(snapshot([])))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('WSL: Ubuntu-24.04 · dsh')
+
+    await wrapper.get('[data-testid="port-row"]').trigger('click')
+    await nextTick()
+
+    const drawer = wrapper.get('[data-testid="port-drawer-wsl"]')
+    expect(drawer.text()).toContain('Ubuntu-24.04')
+    expect(wrapper.get('[data-testid="port-drawer-wsl-pid"]').text()).toBe('1070')
+    expect(wrapper.get('[data-testid="port-drawer-wsl-user"]').text()).toBe('dev')
+
+    await wrapper.get('[data-testid="kill-process"]').trigger('click')
+    await nextTick()
+
+    const warning = wrapper.get('[data-testid="kill-confirm-warning"]')
+    expect(warning.text()).toContain('DSH 会话会断开')
+    expect(warning.text()).toContain('Ubuntu-24.04')
+    expect(wrapper.text()).toContain('在 WSL 内结束进程？')
+
+    await wrapper.get('[data-testid="kill-confirm-yes"]').trigger('click')
+    await flushPromises()
+
+    const killCall = fetchMock.mock.calls[1]
+    expect(killCall?.[0]).toBe('/api/ports/wsl-kill')
+    expect(JSON.parse(String(killCall?.[1]?.body))).toEqual({
+      distro: 'Ubuntu-24.04',
+      pid: 1070,
+      port: 3080,
+    })
+    expect(wrapper.get('[data-testid="kill-notice"]').text()).toContain('已在 WSL（Ubuntu-24.04）内结束 PID 1070')
+  })
+
+  it('disables WSL killing when the inner app is unknown', async () => {
+    installFetch(() =>
+      makeResponse(
+        snapshot([
+          row({
+            port: 3080,
+            pid: 5150,
+            process_name: 'wslrelay.exe',
+            is_wsl_relay: true,
+            wsl: null,
+            risk_level: 'caution',
+            risk_reason: 'WSL 内应用未识别，请在 WSL 内手动结束',
+          }),
+        ]),
+      ),
+    )
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('WSL · 未识别')
+
+    await wrapper.get('[data-testid="port-row"]').trigger('click')
+    await nextTick()
+
+    expect(wrapper.get('[data-testid="kill-process"]').attributes('disabled')).toBeDefined()
+    expect(wrapper.get('[data-testid="wsl-unknown-note"]').text()).toContain('WSL 内应用未识别')
   })
 
   it('keeps full process name and command line in titles while cells stay single-line', async () => {

@@ -1,7 +1,9 @@
 <script setup lang="ts">
+import { ref } from 'vue'
 import {
   Bot,
   Braces,
+  LogOut,
   Network,
   Package,
   PanelLeftClose,
@@ -9,9 +11,34 @@ import {
   Settings,
   Wrench,
 } from 'lucide-vue-next'
+import QuitDialog from './QuitDialog.vue'
+import { requestShutdown } from '../../api/app'
 import { useShellStore } from '../../stores/shell'
 
 const shell = useShellStore()
+const quitOpen = ref(false)
+const quitting = ref(false)
+const quitError = ref('')
+
+function openQuit(): void {
+  quitError.value = ''
+  quitOpen.value = true
+}
+
+async function confirmQuit(): Promise<void> {
+  if (quitting.value) {
+    return
+  }
+  quitting.value = true
+  quitError.value = ''
+  try {
+    await requestShutdown()
+  } catch {
+    quitError.value = '退出失败，请查看日志或直接关闭窗口'
+  } finally {
+    quitting.value = false
+  }
+}
 
 const navItems = [
   { to: '/ai', label: 'AI', icon: Bot },
@@ -63,8 +90,22 @@ const navItems = [
         <Settings :size="18" />
         <span class="rail-label">设置</span>
       </button>
+      <button
+        type="button"
+        class="rail-link"
+        title="退出"
+        aria-label="退出"
+        data-testid="quit-app"
+        @click="openQuit"
+      >
+        <LogOut :size="18" />
+        <span class="rail-label">退出</span>
+      </button>
+      <p v-if="quitError" class="rail-quit-error" role="alert">{{ quitError }}</p>
     </div>
   </aside>
+
+  <QuitDialog :open="quitOpen" :busy="quitting" @cancel="quitOpen = false" @confirm="confirmQuit" />
 </template>
 
 <style scoped>
@@ -158,6 +199,17 @@ const navItems = [
 .rail-link.router-link-active {
   background: var(--accent-bg);
   color: var(--accent);
+}
+
+.rail-quit-error {
+  margin: var(--sp-1) 0 0;
+  color: var(--danger);
+  font-size: var(--fs-xs);
+  line-height: 1.4;
+}
+
+.rail:not(.expanded) .rail-quit-error {
+  display: none;
 }
 
 .rail-label {

@@ -45,7 +45,7 @@
 1. `check.py` 退出码不是 0 就不算完成；报告完成必须贴完整输出。
 2. 禁用 `# type: ignore`、`as any`、`@ts-ignore`、`.skip`、注释掉断言 → `scripts/guards.py` 会拦。
 3. 只改当前任务卡 `spec.md` 中 scope 块列出的路径；要动别的先改任务卡。
-4. 不准为让测试变绿而改断言；必须改就在 `PROGRESS.md` 写理由。
+4. 不准为让测试变绿而改断言；必须改就在该卡 `spec.md` 的验收记录写理由（PROGRESS 不收历史）。
 5. 新增依赖必须写明理由，且同步更新 `uv.lock` / `pnpm-lock.yaml`。
 6. 实现 30 分钟仍无法让 `check.py` 退出码为 0：停止编码，在 `PROGRESS.md`「未决问题」
    写清卡在哪一步、报错原文、已试过的两种思路，然后向用户汇报。不准扩大 scope，不准改断言。
@@ -62,8 +62,8 @@
 | `specs/<卡>/log.md` | 这张卡碰了哪些文件、为什么、关键位置 | 需求讨论 |
 | `docs/plan/file-map.md` | 由 `map.py` 自动生成，别手改 | — |
 | `TROUBLESHOOTING.md` | 现象 → 原因 → 解决，只增不删 | 进度、计划 |
-| `docs/plan/plan.md` | 总计划、里程碑、覆盖矩阵、待拍板；上限 200 行 | 单卡细节 |
-| `docs/plan/frontend-plan.md` | 前端 IA、线框、tokens | 实现细节 |
+| `docs/plan/plan2.md` | 总计划、里程碑、覆盖矩阵、待拍板；上限 200 行 | 单卡细节 |
+| `docs/plan/frontend-plan2.md` | 前端 IA、线框、tokens | 实现细节 |
 
 ## 参考实现
 `backend/src/app/api/health.py`、`backend/tests/test_health.py`、`frontend/src/api/client.ts`。

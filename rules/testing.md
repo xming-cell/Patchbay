@@ -2,6 +2,10 @@
 
 后端 `pytest`（`backend/tests/`），前端 `vitest`（`frontend/src/__tests__/`，`*.spec.ts`）。
 
+## 平台验收范围
+- CI 只在 `ubuntu-latest` 与 `windows-latest` 运行；Linux 用于开发和 CI，Windows 是产品运行目标。
+- `scripts/check.py` 只支持 Windows 和 Linux 主机。macOS 不受支持、不作为验收平台；不要以 macOS 测试结果推断发布兼容性。
+
 ## 写测试的顺序
 1. 先写下失败用例（描述期望行为），确认它**因为功能没写而失败**，不是因为 import 错误。
 2. 再改实现，把它跑绿。

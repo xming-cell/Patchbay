@@ -24,6 +24,16 @@ function displayOrDash(value: string): string {
   return value.trim() === '' ? '—' : value
 }
 
+function processLabel(row: PortRow): string {
+  if (!row.is_wsl_relay) {
+    return displayOrDash(row.process_name)
+  }
+  if (row.wsl === null) {
+    return 'WSL · 未识别'
+  }
+  return 'WSL: ' + row.wsl.distro + ' · ' + (row.wsl.name.trim() === '' ? '未识别' : row.wsl.name)
+}
+
 function dotState(row: PortRow): string {
   return DOT_STATE[row.risk_level] ?? 'warn'
 }
@@ -76,7 +86,14 @@ function isSelected(row: PortRow): boolean {
                 :title="statusTitle(row)"
                 :aria-label="statusTitle(row)"
               />
-              <span class="process-name" :title="row.process_name">{{ displayOrDash(row.process_name) }}</span>
+              <span class="process-name" :title="processLabel(row)">{{ processLabel(row) }}</span>
+              <span
+                v-if="row.restricted"
+                class="restricted-badge"
+                data-testid="restricted-badge"
+              >
+                受限
+              </span>
             </div>
           </td>
           <td class="cmdline" data-testid="port-cmdline" :title="row.cmdline">
@@ -187,5 +204,15 @@ function isSelected(row: PortRow): boolean {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.restricted-badge {
+  flex: none;
+  padding: 0 var(--sp-2);
+  border: var(--bw) solid var(--warn);
+  border-radius: var(--r-pill);
+  color: var(--warn);
+  font-size: var(--fs-xs);
+  line-height: var(--sp-4);
 }
 </style>

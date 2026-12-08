@@ -1,5 +1,7 @@
 # 前端计划：IA / 线框 / tokens（v7）
 
+> **已被 [`frontend-plan2.md`](frontend-plan2.md) 取代（2026-12-08）**，本文件仅存档 v7.1。
+
 > v7 · 2026-11-30：工具列表（logo）、工具下多 Profile、历史「继续此对话」；历史只读 app 自有目录。
 > v7.1 · 2026-12-04：三列断点从 1200px 调到 900px；125% 缩放下仍保留工具列。
 > v1 运行时边界：全功能 Write/Edit/Bash / Token 或 API key / user-only；只保护全局 AI 配置；配置抽屉显示未加载的项目设置与扩展。

@@ -25,6 +25,7 @@ v1 不做：写工具原生配置、OAuth/订阅登录、MCP/plugins/项目 sett
 
 - 后端：Python 3.12 + uv（`backend/`）
 - 前端：Vue 3 + Vite + pnpm（`frontend/`）
+- 平台支持：Windows 10/11 是产品运行目标；Linux 用于开发和 CI；macOS 不支持，也不纳入验收。
 - 运行时前置：Windows 10/11；Claude Code binary 随 `claude-agent-sdk` 打包，
   不要求全局 Node/Claude。系统 CLI 只作可选覆盖。交付形态是便携 zip（见下节），不做安装器。
 

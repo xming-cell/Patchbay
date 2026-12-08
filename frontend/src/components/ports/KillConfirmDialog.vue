@@ -1,13 +1,17 @@
 <script setup lang="ts">
+import { computed } from 'vue'
 import type { PortRow } from '../../api/ports'
 import Dialog from '../ui/Dialog.vue'
 
-defineProps<{ open: boolean; row: PortRow | null; busy?: boolean }>()
+const props = defineProps<{ open: boolean; row: PortRow | null; busy?: boolean }>()
 
 const emit = defineEmits<{
   cancel: []
   confirm: []
 }>()
+
+const wsl = computed(() => props.row?.wsl ?? null)
+const title = computed(() => (wsl.value === null ? '结束进程？' : '在 WSL 内结束进程？'))
 
 function display(value: string): string {
   return value.trim() === '' ? '—' : value
@@ -19,10 +23,18 @@ function caution(row: PortRow | null): boolean {
 </script>
 
 <template>
-  <Dialog :open="open" title="结束进程？" variant="center" size="center" @close="emit('cancel')">
+  <Dialog :open="open" :title="title" variant="center" size="center" @close="emit('cancel')">
     <div v-if="row" class="confirm" data-testid="kill-confirm">
-      <p class="warning" :data-caution="caution(row) ? 'true' : 'false'">
-        结束后该进程会立即退出，占用此端口的服务将中断。
+      <p
+        class="warning"
+        data-testid="kill-confirm-warning"
+        :data-caution="caution(row) ? 'true' : 'false'"
+      >
+        <template v-if="wsl">
+          结束后该进程会立即退出，<strong>DSH 会话会断开</strong>。将在 WSL 发行版
+          {{ wsl.distro }} 内结束 PID {{ wsl.pid }}，不会结束 Windows 侧的 relay 进程。
+        </template>
+        <template v-else>结束后该进程会立即退出，占用此端口的服务将中断。</template>
       </p>
       <dl class="facts">
         <div class="fact">
@@ -36,6 +48,14 @@ function caution(row: PortRow | null): boolean {
         <div class="fact">
           <dt>端口</dt>
           <dd class="mono">{{ row.port }} / {{ row.protocol.toUpperCase() }}</dd>
+        </div>
+        <div v-if="wsl" class="fact">
+          <dt>发行版</dt>
+          <dd>{{ wsl.distro }}</dd>
+        </div>
+        <div v-if="wsl" class="fact">
+          <dt>内层 PID</dt>
+          <dd class="mono" data-testid="kill-confirm-wsl-pid">{{ wsl.pid }}</dd>
         </div>
         <div class="fact">
           <dt>路径</dt>

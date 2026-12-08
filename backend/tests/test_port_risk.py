@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from app.repositories.process_control import ProcessFacts
 from app.schemas.ports import RiskLevel
-from app.services.port_risk import RiskVerdict, current_user, evaluate
+from app.services.port_risk import RiskVerdict, current_user, evaluate, evaluate_wsl
 
 CURRENT = current_user()
 OWNER_PID = 900_000
@@ -57,10 +57,41 @@ def test_ephemeral_port_stays_safe() -> None:
     assert grade(facts(), port=5173).level is RiskLevel.SAFE
 
 
-def test_restricted_details_are_blocked() -> None:
+def test_restricted_details_only_caution() -> None:
     result = grade(facts(restricted=True))
+    assert result.level is RiskLevel.CAUTION
+    assert "受限" in result.reason
+
+
+def test_restricted_but_readable_other_user_is_blocked() -> None:
+    result = grade(facts(restricted=True, username="someone-else"))
     assert result.level is RiskLevel.BLOCKED
-    assert "不可读" in result.reason
+    assert "someone-else" in result.reason
+
+
+def test_restricted_but_readable_current_user_is_caution() -> None:
+    assert grade(facts(restricted=True, username="DESKTOP\\" + CURRENT)).level is (
+        RiskLevel.CAUTION
+    )
+
+
+def test_wsl_current_user_app_is_safe() -> None:
+    verdict = evaluate_wsl(username=CURRENT, port=3080, user=CURRENT)
+    assert verdict.level is RiskLevel.SAFE
+
+
+def test_wsl_other_user_app_is_caution() -> None:
+    verdict = evaluate_wsl(username="root", port=3080, user=CURRENT)
+    assert verdict.level is RiskLevel.CAUTION
+    assert "root" in verdict.reason
+
+
+def test_wsl_unknown_user_is_caution() -> None:
+    assert evaluate_wsl(username="", port=3080, user=CURRENT).level is RiskLevel.CAUTION
+
+
+def test_wsl_system_port_is_caution() -> None:
+    assert evaluate_wsl(username=CURRENT, port=22, user=CURRENT).level is RiskLevel.CAUTION
 
 
 def test_unreadable_pid_is_blocked() -> None:

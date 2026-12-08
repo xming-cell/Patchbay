@@ -1,8 +1,7 @@
 """Secret storage that never lands in config.json.
 
-Windows uses the Credential Manager (target patchbay:profile:<id>); other
-platforms keep a 0600 JSON file under the app data root so the app is still
-usable during development on Linux/macOS.
+Windows uses the Credential Manager (target patchbay:profile:<id>); Linux
+development uses a 0600 JSON file under the app data root.
 """
 
 from __future__ import annotations

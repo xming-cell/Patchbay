@@ -2,7 +2,7 @@
 import { onMounted, ref } from 'vue'
 import Button from '../ui/Button.vue'
 import Dialog from '../ui/Dialog.vue'
-import { fetchAppVersion, requestShutdown } from '../../api/app'
+import { fetchAppVersion } from '../../api/app'
 import { useShellStore } from '../../stores/shell'
 
 defineEmits<{
@@ -12,8 +12,6 @@ defineEmits<{
 const shell = useShellStore()
 const version = ref<string | null>(null)
 const packaged = ref(false)
-const shuttingDown = ref(false)
-const error = ref<string | null>(null)
 
 onMounted(async () => {
   try {
@@ -25,20 +23,6 @@ onMounted(async () => {
     packaged.value = false
   }
 })
-
-async function quit(): Promise<void> {
-  if (shuttingDown.value) {
-    return
-  }
-  shuttingDown.value = true
-  error.value = null
-  try {
-    await requestShutdown()
-  } catch {
-    shuttingDown.value = false
-    error.value = '退出失败，请查看日志或直接关闭窗口'
-  }
-}
 </script>
 
 <template>
@@ -56,10 +40,7 @@ async function quit(): Promise<void> {
       <section v-if="packaged" class="settings-section">
         <h3>关于</h3>
         <p class="settings-version">版本 {{ version }}</p>
-        <Button variant="danger" :disabled="shuttingDown" @click="quit">
-          {{ shuttingDown ? '正在退出…' : '退出 Patchbay' }}
-        </Button>
-        <p v-if="error" class="settings-error">{{ error }}</p>
+        <p class="settings-hint">退出请用左侧导航底部的「退出」按钮。</p>
       </section>
     </div>
   </Dialog>
@@ -96,7 +77,8 @@ async function quit(): Promise<void> {
   font-size: var(--fs-base);
 }
 
-.settings-error {
-  color: var(--danger);
+.settings-hint {
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 </style>

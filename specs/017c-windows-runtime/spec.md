@@ -51,7 +51,7 @@ frontend/src/components/shell/TokenGate.vue
 frontend/src/test/setup.ts
 frontend/src/__tests__/TokenGate.spec.ts
 frontend/vitest.config.ts
-# 2026-12-07 计划文档（025 /env 重做加卡，见 PROGRESS；不动产品代码）
+# 2026-12-07/08 计划文档（025 /env、017d 端口退出，见 PROGRESS；不动产品代码）
 docs/plan/plan2.md
 docs/plan/frontend-plan2.md
 ```
@@ -68,6 +68,11 @@ docs/plan/frontend-plan2.md
 - 不做路由守卫/全局登录态重构，只做「401 → 粘贴框」最小闭环
 - 不动 024 的 WSL 数据源聚合
 - 不把默认数据目录整体搬到仓库（只在 Windows 默认根不可写时回落）
+
+### 断言变更记录（从 PROGRESS 移入，2026-12-08）
+
+- `test_ports_probe` 用户名断言由 `== getpass.getuser()` 改为 `bare_user` 归一（跨平台，未放宽）。
+- `AiView.spec.ts` 的断言未改，改的是 vitest setup 的 localStorage 垫片。
 
 ## 验收记录
 
