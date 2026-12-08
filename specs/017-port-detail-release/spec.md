@@ -83,6 +83,11 @@ frontend/src/__tests__/PortsView.spec.ts
 - Q3 详情数据来源：随 `GET /api/ports` 一次返回（点开零延迟，抽屉显示当次快照，结束前后端再复核）。
 - Q4 结束后反馈：关闭确认框与抽屉 → 刷新列表 → 页头一行「已结束 PID x，端口 y 已释放」。
 
+### 断言变更记录（从 PROGRESS 移入，2026-12-08）
+
+- `PortsView.spec.ts` 状态点 `title` 改 `risk_reason`、受限行 `data-state` 由 `warn` 改 `fail`（017 T5/T8 语义变更）。
+- 015/023 的记录见各自 spec。
+
 ## 验收记录
 
 命令：`uv run python scripts/check.py`

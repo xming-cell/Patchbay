@@ -136,6 +136,11 @@ docs/plan/file-map.md
 - **Q3 实现但不用 3080 做实验**：按 P-11 提供「在 WSL 内结束」（二次确认 + 明示会断开 DSH 会话），但任何真实结束实验都不得点 3080；受限进程结束用 cc-switch 的 15721 验证。T7 的 3080 只做**只读展示**验收（GET /api/ports），WSL 结束路径用假 `wsl.exe` 单测 + 临时 WSL 监听（非 3080）验证。
 - **Q4 已同意删除**：设置抽屉的「退出 Patchbay」删掉（该按钮有时根本不显示），退出只留 rail 底部，打包/开发同一入口。
 
+### 断言与范围记录（从 PROGRESS 移入，2026-12-08）
+
+- `docs/plan/plan2.md` 纳入 scope（记录 F2-08/D2-17–19/里程碑 017d）。
+- `PortsView.spec.ts` 受限行状态点由 fail 改 warn、`SettingsDrawer.spec.ts` 删退出按钮，理由均为 017d T5/T10 语义变更（D2-17/D2-18）。
+
 ## 验收记录
 
 命令：`uv run python scripts/check.py`

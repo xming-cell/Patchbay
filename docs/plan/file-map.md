@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 22 张卡、456 行。
+> 覆盖 22 张卡、457 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -440,6 +440,7 @@
 | specs/016b-ports-layout/spec.md | 016b | 新建 | 本卡验收标准与记录 |  |
 | specs/017-port-detail-release/log.md | 017 | 新建 | 本卡文件地图 |  |
 | specs/017-port-detail-release/spec.md | 017 | 新建 | 本卡验收标准与记录 |  |
+| specs/017c-windows-runtime/spec.md | 017d | 修改 | 计划文档注释补 017d 日期 | scope 注释行 |
 | specs/017d-exit-wsl/log.md | 017d | 新建 | 本文件 | — |
 | specs/017d-exit-wsl/spec.md | 017d | 新建 | 本卡验收与范围 | — |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |  |

@@ -69,6 +69,11 @@ docs/plan/frontend-plan2.md
 - 不动 024 的 WSL 数据源聚合
 - 不把默认数据目录整体搬到仓库（只在 Windows 默认根不可写时回落）
 
+### 断言变更记录（从 PROGRESS 移入，2026-12-08）
+
+- `test_ports_probe` 用户名断言由 `== getpass.getuser()` 改为 `bare_user` 归一（跨平台，未放宽）。
+- `AiView.spec.ts` 的断言未改，改的是 vitest setup 的 localStorage 垫片。
+
 ## 验收记录
 
 命令：`uv run python scripts/check.py`

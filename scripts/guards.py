@@ -40,6 +40,8 @@ ALWAYS_ALLOWED: tuple[str, ...] = (
     "AGENTS.md",
     "rules/**",
     "scripts/**",
+    # 计划文档与规则同属流程文件；改路线图/计划说明不需要开卡。
+    "docs/plan/*.md",
 )
 
 # PROGRESS.md 只记最后一条状态 + 未决问题 + 下一步；超了就说明它又开始记历史了
