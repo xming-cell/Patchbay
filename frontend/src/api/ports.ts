@@ -5,6 +5,15 @@ export type PortProtocol = 'tcp' | 'udp'
 export type AddressFamily = 'ipv4' | 'ipv6'
 export type RiskLevel = 'safe' | 'caution' | 'blocked'
 
+export interface WslApp {
+  distro: string
+  pid: number
+  name: string
+  cmdline: string
+  exe: string
+  username: string
+}
+
 export interface PortRow {
   port: number
   protocol: PortProtocol
@@ -20,6 +29,9 @@ export interface PortRow {
   create_time: number
   connections: number | null
   is_patchbay: boolean
+  is_self: boolean
+  is_wsl_relay: boolean
+  wsl: WslApp | null
   restricted: boolean
   risk_level: RiskLevel
   risk_reason: string
@@ -33,6 +45,12 @@ export interface PortsSnapshot {
 }
 
 export interface KillResult {
+  pid: number
+  killed: boolean
+}
+
+export interface WslKillResult {
+  distro: string
   pid: number
   killed: boolean
 }
@@ -62,5 +80,12 @@ export function killPortProcess(pid: number, createTime: number): Promise<KillRe
   return call<KillResult>('/api/ports/kill', {
     method: 'POST',
     body: JSON.stringify({ pid, create_time: createTime }),
+  })
+}
+
+export function killWslProcess(distro: string, pid: number, port: number): Promise<WslKillResult> {
+  return call<WslKillResult>('/api/ports/wsl-kill', {
+    method: 'POST',
+    body: JSON.stringify({ distro, pid, port }),
   })
 }

@@ -4,12 +4,14 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 017c Windows 可测性（2026-12-07 收卡）：数据目录不可写时秒失败（`DataRootError` 继承 `OSError`，消息带目录与 `PATCHBAY_HOME`）、Windows 默认根不可写回落仓库内 `.patchbay-data`、`dev.py` 把端口写进 `PATCHBAY_PORT`、401 弹 token 粘贴框、vitest 补 localStorage 垫片、用户名断言跨平台归一、`.gitignore` 收编本地文件，并新增 `docs/guides/windows-runbook.md` 与两条 TROUBLESHOOTING；`check.py` 0（后端 321 passed / 1 skipped、前端 22 文件 100 测试）。
-- 最后更新：2026-12-07
+- 017d 端口释放边界收窄 + 退出 + WSL 应用识别（2026-12-08 收卡）：受限（restricted）降为 caution，危险判定改按进程身份；rail 底部退出（打包/dev 同入口，dev watcher 向进程组发 SIGINT）、`/ports` 自身行「退出并释放」、设置抽屉退出移除；`wslrelay` 行用 `wsl.exe` 解析内层发行版/PID/应用名，结束在 WSL 内做（假 wsl 单测）；`check.py` 0（后端 356 passed / 1 skipped、前端 22 文件 103 测试）。
+- 最后更新：2026-12-08
 
 ## 未决问题
 - 017c 改断言记录：`test_ports_probe` 用户名断言由 `== getpass.getuser()` 改为 `bare_user` 归一（跨平台，未放宽）；`AiView.spec.ts` 的断言未改，改的是 vitest setup 的 localStorage 垫片。
 - 017c 已在 Windows 实机复跑通过（D: 镜像同一 commit）：backend `320 passed, 2 skipped`、frontend 22 文件 100 测试全绿；Windows 多跳过的两条是平台相关（`test_config_store` 的 chmod 只读位、`test_secrets` 的 Windows 拒绝构造）。
+- 017d 的 Windows 实机验证待复跑：3080 只读显示为 DSH(WSL)、打包版 rail 退出、WSL 结束路径（勿点 3080，用 cc-switch 15721 或临时监听）。
+- 017d 记录：`docs/plan/plan2.md` 纳入 scope（记录 F2-08/D2-17–19/里程碑 017d）；`PortsView.spec.ts` 受限行状态点由 fail 改 warn、`SettingsDrawer.spec.ts` 删退出按钮，理由均为 017d T5/T10 语义变更（D2-17/D2-18）。
 - 017 改断言记录：`PortsView.spec.ts` 状态点 `title` 改 `risk_reason`、受限行 `data-state` 由 `warn` 改 `fail`（017 T5/T8 语义变更）；015/023 的记录见各自 spec。
 - 010 只做归档，不做任何删除；单条删除/清空/永久删除留后续卡。
 - Doctor `protection` 探针始终无拒绝记录、`doctor_budget_exceeded 5 > 4`：009 诊断逻辑，另开卡查。
@@ -20,4 +22,4 @@
 - 017 未做 PyInstaller 实机验证 psutil 新字段（随下次 Windows 打包确认，不阻塞）。
 
 ## 下一步
-- 018 `/packages`：全局包列表与卸载边界（按 plan2 §5）；开工照例开卡、读 ADR 与 016 的 rail 约定。
+- 018 `/packages` 全局包页（依赖 016；017d 已收卡，019–025 按 plan2 顺序顺延）。

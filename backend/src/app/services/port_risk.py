@@ -1,8 +1,10 @@
 """Which processes the port page may stop (017, ADR-032).
 
 The verdict follows the *identity* of the owner process: system services, other
-users and Patchbay's own children are blocked. Well-known system ports only add a
-caution hint, because a port number alone never proves who owns the process.
+users and Patchbay's own children are blocked. Unreadable details no longer mean
+"blocked" on their own (D2-17): the OS sometimes hides cmdline/create_time from a
+process we may still stop, so a restricted row is a caution and the real refusal
+surfaces as "needs administrator" when the stop is attempted.
 """
 
 from __future__ import annotations
@@ -88,12 +90,18 @@ def evaluate(
     """Grade one owner process. Blocked wins over everything else."""
     owner = current_user() if user is None else user
     plat = sys.platform if platform is None else platform
-    if facts.restricted or facts.pid <= 0:
+    if facts.pid <= 0:
         return RiskVerdict(RiskLevel.BLOCKED, "进程信息不可读,无法确认身份")
     if facts.pid <= 4:
         return RiskVerdict(RiskLevel.BLOCKED, "系统关键进程,禁止结束")
     if is_patchbay_process(facts, owner_pid):
         return RiskVerdict(RiskLevel.BLOCKED, "Patchbay 自身或其子进程,请从对应页面停止")
+    if facts.restricted:
+        # The fields we could read still decide what we can: a readable other
+        # user is blocked, anything else is "try it and see" (P-10).
+        if bare_user(facts.username) not in ("", bare_user(owner)):
+            return RiskVerdict(RiskLevel.BLOCKED, f"属于用户 {facts.username},不是当前用户")
+        return RiskVerdict(RiskLevel.CAUTION, "进程信息受限,结束前请确认")
     if bare_user(facts.username) == "":
         return RiskVerdict(RiskLevel.BLOCKED, "无法确认进程所属用户")
     if bare_user(facts.username) != bare_user(owner):
@@ -105,3 +113,15 @@ def evaluate(
     if port is not None and port in SYSTEM_PORT_HINTS:
         return RiskVerdict(RiskLevel.CAUTION, f"端口 {port} 是系统常用端口,结束前请确认")
     return RiskVerdict(RiskLevel.SAFE, "当前用户启动的普通进程")
+
+
+def evaluate_wsl(*, username: str, port: int, user: str | None = None) -> RiskVerdict:
+    """Grade the app inside WSL; the Windows relay itself is never stopped."""
+    owner = current_user() if user is None else user
+    if bare_user(username) == "":
+        return RiskVerdict(RiskLevel.CAUTION, "WSL 内进程所属用户未知,结束前请确认")
+    if bare_user(username) != bare_user(owner):
+        return RiskVerdict(RiskLevel.CAUTION, f"WSL 内属于 {username},结束可能需要该用户权限")
+    if port in SYSTEM_PORT_HINTS:
+        return RiskVerdict(RiskLevel.CAUTION, f"端口 {port} 是系统常用端口,结束前请确认")
+    return RiskVerdict(RiskLevel.SAFE, "WSL 内当前用户启动的普通进程")

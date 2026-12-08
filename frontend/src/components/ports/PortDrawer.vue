@@ -45,8 +45,34 @@ function riskLabel(row: PortRow): string {
   return RISK_LABEL[row.risk_level] ?? '需确认'
 }
 
+function actionLabel(row: PortRow | null): string {
+  if (row === null) {
+    return '结束进程'
+  }
+  if (row.is_self) {
+    return '退出并释放'
+  }
+  if (row.is_wsl_relay) {
+    return '在 WSL 内结束'
+  }
+  return '结束进程'
+}
+
 function canKill(row: PortRow | null): boolean {
-  return row !== null && row.risk_level !== 'blocked' && !props.busy
+  if (row === null || props.busy) {
+    return false
+  }
+  if (row.is_self) {
+    return true
+  }
+  if (row.is_wsl_relay && row.wsl === null) {
+    return false
+  }
+  return row.risk_level !== 'blocked'
+}
+
+function wslUnknown(row: PortRow | null): boolean {
+  return row !== null && row.is_wsl_relay && row.wsl === null
 }
 </script>
 
@@ -109,6 +135,35 @@ function canKill(row: PortRow | null): boolean {
         </div>
       </dl>
 
+      <div v-if="row.wsl" class="wsl-block" data-testid="port-drawer-wsl">
+        <h2>WSL</h2>
+        <dl class="facts">
+          <div class="fact">
+            <dt>发行版</dt>
+            <dd data-testid="port-drawer-wsl-distro">{{ row.wsl.distro }}</dd>
+          </div>
+          <div class="fact">
+            <dt>内层 PID</dt>
+            <dd class="mono" data-testid="port-drawer-wsl-pid">{{ row.wsl.pid }}</dd>
+          </div>
+          <div class="fact">
+            <dt>进程名</dt>
+            <dd>{{ display(row.wsl.name) }}</dd>
+          </div>
+          <div class="fact">
+            <dt>所属用户</dt>
+            <dd data-testid="port-drawer-wsl-user">{{ display(row.wsl.username) }}</dd>
+          </div>
+          <div class="fact">
+            <dt>可执行路径</dt>
+            <dd class="mono wrap" data-testid="port-drawer-wsl-exe">{{ display(row.wsl.exe) }}</dd>
+          </div>
+        </dl>
+        <p class="cmdline mono" data-testid="port-drawer-wsl-cmdline">
+          {{ display(row.wsl.cmdline) }}
+        </p>
+      </div>
+
       <div class="cmdline-block">
         <h2>命令行</h2>
         <p class="cmdline mono" data-testid="port-drawer-cmdline">{{ display(row.cmdline) }}</p>
@@ -123,9 +178,16 @@ function canKill(row: PortRow | null): boolean {
         :disabled="!canKill(row)"
         @click="emit('kill')"
       >
-        {{ busy ? '结束中…' : '结束进程' }}
+        {{ busy ? '结束中…' : actionLabel(row) }}
       </button>
-      <p v-if="row && row.risk_level === 'blocked'" class="blocked-note" data-testid="kill-blocked-note">
+      <p v-if="wslUnknown(row)" class="blocked-note" data-testid="wsl-unknown-note">
+        WSL 内应用未识别，请在 WSL 内手动结束
+      </p>
+      <p
+        v-else-if="row && row.risk_level === 'blocked' && !row.is_self"
+        class="blocked-note"
+        data-testid="kill-blocked-note"
+      >
         {{ row.risk_reason }}
       </p>
     </template>
@@ -189,10 +251,29 @@ function canKill(row: PortRow | null): boolean {
   overflow-wrap: anywhere;
 }
 
+.wsl-block,
 .cmdline-block {
   display: flex;
   flex-direction: column;
   gap: var(--sp-2);
+}
+
+.wsl-block h2 {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+  font-weight: 500;
+}
+
+.wsl-block .cmdline {
+  margin: 0;
+  padding: var(--sp-2) var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--bg);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-size: var(--fs-xs);
 }
 
 .cmdline-block h2 {

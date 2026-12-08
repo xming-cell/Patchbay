@@ -5,13 +5,16 @@ import { ApiError } from '../api/client'
 import {
   fetchPorts,
   killPortProcess,
+  killWslProcess,
   type PortProtocol,
   type PortRow,
   type PortsSnapshot,
 } from '../api/ports'
+import { requestShutdown } from '../api/app'
 import KillConfirmDialog from '../components/ports/KillConfirmDialog.vue'
 import PortDrawer from '../components/ports/PortDrawer.vue'
 import PortsTable from '../components/ports/PortsTable.vue'
+import QuitDialog from '../components/shell/QuitDialog.vue'
 
 type ProtocolFilter = 'all' | PortProtocol
 
@@ -26,6 +29,10 @@ const confirmOpen = ref(false)
 const killing = ref(false)
 const notice = ref('')
 const killError = ref('')
+const quitOpen = ref(false)
+const quitPort = ref<number | null>(null)
+const quitting = ref(false)
+const quitError = ref('')
 
 const protocolOptions: ReadonlyArray<{ value: ProtocolFilter; label: string }> = [
   { value: 'all', label: '全部' },
@@ -118,16 +125,74 @@ function closeDetail(): void {
 
 function requestKill(): void {
   const row = selected.value
-  if (row === null || row.risk_level === 'blocked') {
+  if (row === null) {
+    return
+  }
+  if (row.is_self) {
+    quitPort.value = row.port
+    quitError.value = ''
+    quitOpen.value = true
+    return
+  }
+  if (row.is_wsl_relay && row.wsl === null) {
+    return
+  }
+  if (row.risk_level === 'blocked') {
     return
   }
   killError.value = ''
   confirmOpen.value = true
 }
 
+function closeQuit(): void {
+  if (quitting.value) {
+    return
+  }
+  quitOpen.value = false
+}
+
+async function confirmQuit(): Promise<void> {
+  if (quitting.value) {
+    return
+  }
+  quitting.value = true
+  quitError.value = ''
+  try {
+    await requestShutdown()
+  } catch (cause) {
+    quitError.value = messageOf(cause)
+  } finally {
+    quitting.value = false
+  }
+}
+
 async function confirmKill(): Promise<void> {
   const row = selected.value
-  if (row === null || row.pid === null || killing.value) {
+  if (row === null || killing.value) {
+    return
+  }
+  if (row.is_wsl_relay) {
+    const app = row.wsl
+    if (app === null) {
+      return
+    }
+    killing.value = true
+    killError.value = ''
+    try {
+      const result = await killWslProcess(app.distro, app.pid, row.port)
+      confirmOpen.value = false
+      selected.value = null
+      notice.value = `已在 WSL（${result.distro}）内结束 PID ${result.pid}，端口 ${row.port} 已释放`
+      await load()
+    } catch (cause) {
+      confirmOpen.value = false
+      killError.value = messageOf(cause)
+    } finally {
+      killing.value = false
+    }
+    return
+  }
+  if (row.pid === null) {
     return
   }
   killing.value = true
@@ -265,6 +330,16 @@ onMounted(() => {
       @cancel="confirmOpen = false"
       @confirm="confirmKill"
     />
+
+    <QuitDialog
+      :open="quitOpen"
+      :busy="quitting"
+      :port="quitPort"
+      @cancel="closeQuit"
+      @confirm="confirmQuit"
+    />
+
+    <p v-if="quitError" class="kill-error" role="alert" data-testid="quit-error">{{ quitError }}</p>
   </main>
 </template>
 

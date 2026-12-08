@@ -13,12 +13,13 @@ from app.api.ports import get_ports_service
 from app.core.local_auth import RuntimeInfo
 from app.main import app
 from app.repositories.process_control import ProcessDenied, ProcessFacts
-from app.schemas.ports import AddressFamily, PortProtocol, PortRow
+from app.schemas.ports import AddressFamily, PortProtocol, PortRow, WslApp
 from app.services.port_risk import current_user
 from app.services.ports import PortsService
 
 CURRENT = current_user()
 OWNER_PID = 900_000
+OWNER_PORT = 17420
 
 
 class FakePortProbe:
@@ -30,6 +31,21 @@ class FakePortProbe:
         if self.error is not None:
             raise self.error
         return list(self.rows)
+
+
+class FakeWsl:
+    def __init__(self) -> None:
+        self.apps: dict[int, WslApp] = {}
+        self.killed: list[tuple[str, int]] = []
+        self.calls: list[tuple[set[int], bool]] = []
+
+    def snapshot(self, ports: set[int], *, force: bool = False) -> dict[int, WslApp]:
+        self.calls.append((set(ports), force))
+        return {port: app for port, app in self.apps.items() if port in ports}
+
+    def kill(self, distro: str, pid: int) -> bool:
+        self.killed.append((distro, pid))
+        return True
 
 
 class FakeProcessControl:
@@ -75,6 +91,7 @@ class ApiClient:
     headers: dict[str, str]
     probe: FakePortProbe
     control: FakeProcessControl
+    wsl: FakeWsl
 
 
 def make_row(
@@ -112,15 +129,16 @@ def api(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Iterator[ApiClient]:
     app.dependency_overrides.clear()
     probe = FakePortProbe()
     control = FakeProcessControl()
+    wsl = FakeWsl()
     app.dependency_overrides[get_ports_service] = lambda: PortsService(
-        probe, control, owner_pid=OWNER_PID
+        probe, control, owner_pid=OWNER_PID, owner_port=OWNER_PORT, wsl=wsl
     )
     with TestClient(app) as client:
         runtime = RuntimeInfo.model_validate_json(
             (tmp_path / "runtime.json").read_text(encoding="utf-8")
         )
         headers = {"Authorization": f"Bearer {runtime.token}"}
-        yield ApiClient(client=client, headers=headers, probe=probe, control=control)
+        yield ApiClient(client=client, headers=headers, probe=probe, control=control, wsl=wsl)
     app.dependency_overrides.clear()
 
 
@@ -324,5 +342,180 @@ def test_kill_rejects_an_unknown_field(api: ApiClient) -> None:
 
 def test_kill_without_token_is_rejected(api: ApiClient) -> None:
     response = api.client.post("/api/ports/kill", json={"pid": 5001, "create_time": 100.0})
+
+    assert response.status_code == 401
+
+
+def relay_row(port: int) -> PortRow:
+    return make_row(
+        port,
+        PortProtocol.TCP,
+        pid=5150,
+        process_name="wslrelay.exe",
+        exe="C:/Windows/System32/wslrelay.exe",
+        username=CURRENT,
+        restricted=True,
+    )
+
+
+def wsl_app(*, pid: int = 1070, username: str = CURRENT) -> WslApp:
+    return WslApp(
+        distro="Ubuntu-24.04",
+        pid=pid,
+        name="dsh",
+        cmdline="node /home/dev/.npm-global/bin/dsh --profile web --port 3080",
+        exe="/usr/local/bin/node",
+        username=username,
+    )
+
+
+def test_self_port_row_points_to_exit(api: ApiClient) -> None:
+    api.probe.rows = [make_row(OWNER_PORT, PortProtocol.TCP)]
+
+    response = api.client.get("/api/ports", headers=api.headers)
+
+    row = response.json()["rows"][0]
+    assert row["is_self"] is True
+    assert row["risk_level"] == "blocked"
+    assert "退出并释放" in row["risk_reason"]
+
+
+def test_kill_own_pid_is_rejected_with_self_exit(api: ApiClient) -> None:
+    api.control.facts[OWNER_PID] = facts(pid=OWNER_PID)
+
+    response = api.client.post(
+        "/api/ports/kill",
+        json={"pid": OWNER_PID, "create_time": 100.0},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 403
+    assert response.json()["code"] == "port_self_exit"
+    assert api.control.terminated == []
+
+
+def test_kill_allows_a_restricted_current_user_process(api: ApiClient) -> None:
+    api.control.facts[5001] = facts(pid=5001, restricted=True, create_time=0.0)
+
+    response = api.client.post(
+        "/api/ports/kill",
+        json={"pid": 5001, "create_time": 0.0},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"pid": 5001, "killed": True}
+    assert api.control.terminated == [5001]
+
+
+def test_kill_skips_the_time_check_when_create_time_is_unknown(api: ApiClient) -> None:
+    api.control.facts[5001] = facts(pid=5001, restricted=True, create_time=0.0)
+
+    response = api.client.post(
+        "/api/ports/kill",
+        json={"pid": 5001, "create_time": 100.0},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json()["killed"] is True
+
+
+def test_kill_denied_message_says_administrator(api: ApiClient) -> None:
+    api.control.facts[5001] = facts(pid=5001)
+    api.control.denied = True
+
+    response = api.client.post(
+        "/api/ports/kill",
+        json={"pid": 5001, "create_time": 100.0},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 403
+    assert "需要管理员权限" in response.json()["message"]
+
+
+def test_relay_row_reports_the_inner_wsl_app(api: ApiClient) -> None:
+    api.probe.rows = [relay_row(3080)]
+    api.wsl.apps[3080] = wsl_app()
+
+    response = api.client.get("/api/ports", headers=api.headers)
+
+    row = response.json()["rows"][0]
+    assert row["is_wsl_relay"] is True
+    assert row["wsl"]["distro"] == "Ubuntu-24.04"
+    assert row["wsl"]["name"] == "dsh"
+    assert row["risk_level"] == "safe"
+
+
+def test_relay_row_without_a_mapping_is_caution(api: ApiClient) -> None:
+    api.probe.rows = [relay_row(3080)]
+
+    response = api.client.get("/api/ports", headers=api.headers)
+
+    row = response.json()["rows"][0]
+    assert row["wsl"] is None
+    assert row["risk_level"] == "caution"
+    assert "未识别" in row["risk_reason"]
+
+
+def test_wsl_kill_rechecks_the_port_then_stops_the_inner_pid(api: ApiClient) -> None:
+    api.wsl.apps[3080] = wsl_app()
+
+    response = api.client.post(
+        "/api/ports/wsl-kill",
+        json={"distro": "Ubuntu-24.04", "pid": 1070, "port": 3080},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"distro": "Ubuntu-24.04", "pid": 1070, "killed": True}
+    assert api.wsl.killed == [("Ubuntu-24.04", 1070)]
+    assert api.wsl.calls[-1] == ({3080}, True)
+
+
+def test_wsl_kill_rejects_a_changed_pid(api: ApiClient) -> None:
+    api.wsl.apps[3080] = wsl_app(pid=1071)
+
+    response = api.client.post(
+        "/api/ports/wsl-kill",
+        json={"distro": "Ubuntu-24.04", "pid": 1070, "port": 3080},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 409
+    assert response.json()["code"] == "port_process_changed"
+
+
+def test_wsl_kill_rejects_an_unknown_port(api: ApiClient) -> None:
+    response = api.client.post(
+        "/api/ports/wsl-kill",
+        json={"distro": "Ubuntu-24.04", "pid": 1070, "port": 3080},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 409
+
+
+def test_wsl_kill_without_a_probe_returns_503(api: ApiClient) -> None:
+    app.dependency_overrides[get_ports_service] = lambda: PortsService(
+        api.probe, api.control, owner_pid=OWNER_PID
+    )
+
+    response = api.client.post(
+        "/api/ports/wsl-kill",
+        json={"distro": "Ubuntu-24.04", "pid": 1070, "port": 3080},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 503
+    assert response.json()["code"] == "port_wsl_unavailable"
+
+
+def test_wsl_kill_without_token_is_rejected(api: ApiClient) -> None:
+    response = api.client.post(
+        "/api/ports/wsl-kill",
+        json={"distro": "Ubuntu-24.04", "pid": 1070, "port": 3080},
+    )
 
     assert response.status_code == 401

@@ -8,7 +8,7 @@ web shell can poll it before it has read the token.
 import asyncio
 import os
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, suppress
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -24,6 +24,7 @@ from app.api import system as system_api
 from app.api import workspaces as workspaces_api
 from app.api.health import router as health_router
 from app.core.config import settings
+from app.core.dev_exit import DEV_ENV, request_process_group_interrupt
 from app.core.errors import install_error_handlers
 from app.core.local_auth import (
     clear_runtime,
@@ -40,6 +41,7 @@ from app.services.resolver import ResolverService
 from app.services.workspace_browser import WorkspaceBrowser
 
 DEFAULT_PORT = 17420
+DEV_EXIT_GRACE_SECONDS = 0.2
 
 
 def _runtime_port() -> int:
@@ -62,6 +64,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     write_runtime(paths, info)
     _app.state.runtime_info = info
     _app.state.shutdown_event = asyncio.Event()
+    dev_exit_task = _start_dev_exit_watcher(_app)
     history = HistoryService(paths.history_db_file)
     chat = ChatService(
         paths,
@@ -76,10 +79,28 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        if dev_exit_task is not None:
+            dev_exit_task.cancel()
+            with suppress(asyncio.CancelledError):
+                await dev_exit_task
         await chat.close_all()
         current = read_runtime(paths)
         if current is not None and current.pid == info.pid and current.token == info.token:
             clear_runtime(paths)
+
+
+def _start_dev_exit_watcher(app: FastAPI) -> asyncio.Task[None] | None:
+    """Only a dev server needs this: the packaged launcher waits on the event itself."""
+    if os.environ.get(DEV_ENV) != "1":
+        return None
+    return asyncio.create_task(_watch_dev_exit(app))
+
+
+async def _watch_dev_exit(app: FastAPI) -> None:
+    """Let the shutdown HTTP response leave, then wake the reloader parent (D2-18)."""
+    await app.state.shutdown_event.wait()
+    await asyncio.sleep(DEV_EXIT_GRACE_SECONDS)
+    request_process_group_interrupt()
 
 
 def create_app(port: int | None = None) -> FastAPI:

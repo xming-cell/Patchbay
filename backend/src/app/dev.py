@@ -19,6 +19,8 @@ from typing import cast
 
 import uvicorn
 
+from app.core.dev_exit import DEV_ENV
+
 DEFAULT_DEV_PORT = 8000
 
 
@@ -47,6 +49,8 @@ def main() -> None:
     # app.main 的 lifespan 用 PATCHBAY_PORT 写 runtime.json; 不设就会写 17420,
     # 前端和 launcher 因此拿到一个没人监听的端口 (017c T4).
     os.environ["PATCHBAY_PORT"] = str(port)
+    # main.py 的 lifespan 据此在收到 shutdown 后叫醒 reload 父进程 (017d T6).
+    os.environ[DEV_ENV] = "1"
     uvicorn.run(
         "app.main:app",
         host="127.0.0.1",

@@ -26,6 +26,19 @@ class RiskLevel(StrEnum):
     BLOCKED = "blocked"
 
 
+class WslApp(BaseModel):
+    """The app inside a WSL distro that owns a relayed port (017d)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    distro: str = ""
+    pid: int = 0
+    name: str = ""
+    cmdline: str = ""
+    exe: str = ""
+    username: str = ""
+
+
 class PortRow(BaseModel):
     """One listening socket plus what the OS would tell us about its owner.
 
@@ -49,6 +62,9 @@ class PortRow(BaseModel):
     create_time: float = 0.0
     connections: int | None = None
     is_patchbay: bool = False
+    is_self: bool = False
+    is_wsl_relay: bool = False
+    wsl: WslApp | None = None
     restricted: bool = False
     risk_level: RiskLevel = RiskLevel.CAUTION
     risk_reason: str = ""
@@ -75,5 +91,23 @@ class KillRequest(BaseModel):
 class KillResult(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
+    pid: int
+    killed: bool
+
+
+class WslKillRequest(BaseModel):
+    """Stop one app inside a named distro, pinned to the port it was seen on."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    distro: str = Field(min_length=1)
+    pid: int = Field(ge=1)
+    port: int = Field(ge=1, le=65535)
+
+
+class WslKillResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    distro: str
     pid: int
     killed: bool
