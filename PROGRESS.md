@@ -4,7 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 017d 端口释放边界收窄 + 退出 + WSL 应用识别（2026-12-08 收卡）：受限（restricted）降为 caution，危险判定改按进程身份；rail 底部退出（打包/dev 同入口，dev watcher 向进程组发 SIGINT）、`/ports` 自身行「退出并释放」、设置抽屉退出移除；`wslrelay` 行用 `wsl.exe` 解析内层发行版/PID/应用名，结束在 WSL 内做（假 wsl 单测）；`check.py` 0（后端 356 passed / 1 skipped、前端 22 文件 103 测试）。
+- 017e 平台支持策略（2026-12-08）：产品目标为 Windows，Linux 用于开发/CI，macOS 明确不支持；CI/check.py 仅验收 Linux 与 Windows，应用启动在不支持平台显式拒绝。
 - 最后更新：2026-12-08
 
 ## 未决问题

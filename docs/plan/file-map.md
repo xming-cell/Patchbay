@@ -3,13 +3,14 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 22 张卡、457 行。
+> 覆盖 23 张卡、472 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
 | .gitattributes | 001 | 新建 | 固定 `* text=auto eol=lf`，避免 CRLF 误报越界 |  |
 | .github/workflows/ci.yml | 001 | 新建 | 三平台 CI：后端 lint / 类型 / 测试 + 前端类型 / lint / 测试 |  |
 | .github/workflows/ci.yml | 004 | 修改 | CI matrix：macos-latest → macos-15-intel（macOS arm64 runner 容量；macos-13 已退役） |  |
+| .github/workflows/ci.yml | 017e | 修改 | CI 仅保留 Linux 与 Windows jobs | `strategy.matrix.os` |
 | .gitignore | 001 | 新建 | 忽略 `.venv` / `node_modules` / `*.db` / `.env` |  |
 | .gitignore | 017c | 修改 | 收编本地数据与 Windows 本地文件 | 末尾「本地数据」段 |
 | AGENTS.md | 001 | 新建 | 硬性约定：命令、读取顺序、开卡/收卡、零例外 |  |
@@ -34,10 +35,12 @@
 | PROGRESS.md | 016b | 修改 | 当前状态快照与下一步 |  |
 | PROGRESS.md | 017 | 修改 | 当前状态、未决问题与下一步 |  |
 | PROGRESS.md | 017d | 修改 | 收卡时当前状态/未决/下一步 | — |
+| PROGRESS.md | 017e | 修改 | 当前状态和下一步 | — |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |  |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |  |
 | README.md | 002 | 修改 | v7 范围与限制 |  |
 | README.md | 011 | 修改 | 便携版启动、数据/日志、SmartScreen、更新、剧本链接 |  |
+| README.md | 017e | 修改 | 声明产品运行与开发/CI 支持平台 | `开发环境` |
 | TROUBLESHOOTING.md | 001 | 新建 | 现象 → 原因 → 解决，只增不删 |  |
 | TROUBLESHOOTING.md | 009 | 修改 | 记录 Windows 慢源、本地 wheel 与 UV_NO_SYNC 的排障步骤 |  |
 | TROUBLESHOOTING.md | 011 | 修改 | 补无窗口/端口占用/浏览器没打开三条 |  |
@@ -72,6 +75,7 @@
 | backend/src/app/core/paths.py | 010 | 改 | 增加 `history_dir` 与 `history_db`，并在 `ensure()` 建目录 |  |
 | backend/src/app/core/paths.py | 011 | 修改 | 单实例锁文件等新增路径 |  |
 | backend/src/app/core/paths.py | 017c | 修改 | 目录不可写时快速失败 + Windows 数据根回落 | `DataRootError` / `_probe_writable` / `choose_windows_root` / `write_text_atomic` / `ensure` |
+| backend/src/app/core/platform_support.py | 017e | 新建 | 集中检查运行平台 | `ensure_supported_platform()` |
 | backend/src/app/core/version.py | 011 | 新建 | `__version__` 单一来源与 `is_frozen()` |  |
 | backend/src/app/dev.py | 013 | 新建 | 开发启动器：给 uvicorn 一个 Proactor 工厂，Windows 上 --reload 也能起子进程 |  |
 | backend/src/app/dev.py | 017c | 修改 | dev 端口写进环境，runtime.json 端口与实际一致 | `main()` 里 uvicorn.run 之前 |
@@ -88,12 +92,14 @@
 | backend/src/app/main.py | 011 | 修改 | 版本号读 `version.py`、挂静态托管与 `/api/app` 路由 |  |
 | backend/src/app/main.py | 016 | 修改 | 注册 ports 路由 |  |
 | backend/src/app/main.py | 017d | 修改 | lifespan 起 dev 退出 watcher | `lifespan()` 内 `_watch_dev_shutdown` |
+| backend/src/app/main.py | 017e | 修改 | 应用 lifespan 开始前拒绝不支持平台 | `lifespan()` |
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |  |
 | backend/src/app/repositories/history.py | 010 | 新建 | SQLite 建表/迁移/备份/损坏检测；conversation 与 message 的读写 |  |
 | backend/src/app/repositories/port_probe.py | 016 | 新建 | psutil 的 OS 边界：抓监听 socket，逐 pid 读进程名与命令行，失败标受限 |  |
 | backend/src/app/repositories/port_probe.py | 017 | 修改 | 采集 exe / 用户 / 父进程 / 启动时间 / 连接数 / 是否 Patchbay 进程 |  |
 | backend/src/app/repositories/process_control.py | 017 | 新建 | 结束进程的 OS 边界：terminate → 2s → kill |  |
 | backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |  |
+| backend/src/app/repositories/secrets.py | 017e | 修改 | 删除注释中的 macOS 支持暗示 | 模块文档 |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |  |
 | backend/src/app/repositories/wsl_probe.py（待建） | 017d | 新建 | 调 wsl.exe 枚举发行版、解析 ss、在 WSL 内 kill | `WslCliProbe.snapshot()` / `kill()` |
 | backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |  |
@@ -120,6 +126,7 @@
 | backend/src/app/services/chat_guard.py | 007 | 新建 | 保护路径、Bash 命令判定、PreToolUse hook、disallowed_tools |  |
 | backend/src/app/services/chat_process.py | 007 | 新建 | Windows Job Object 与 POSIX 进程组兜底 |  |
 | backend/src/app/services/chat_process.py | 013 | 修改 | 连接前检查当前事件循环是否支持子进程，不支持就抛可读的 AppError |  |
+| backend/src/app/services/chat_process.py | 017e | 修改 | 将 `/proc` 回退描述为通用 POSIX 回退 | `_ps_children()` |
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |  |
 | backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |  |
 | backend/src/app/services/history.py | 010 | 新建 | 历史业务规则：快照、归档、状态迁移、只读降级、回放数据组装 |  |
@@ -150,6 +157,7 @@
 | backend/tests/test_chat_history.py | 010 | 新建 | 聊天写入历史、恢复快照、失败只读、追加同一条记录 |  |
 | backend/tests/test_chat_loop.py | 012 | 修改 | 用显式构造的 Selector 循环替掉宿主默认循环，Windows 上也能验证「win32 拒 Selector」 |  |
 | backend/tests/test_chat_loop.py | 013 | 新建 | 循环检查（win32/Linux 两支）与工厂返回值的单测 |  |
+| backend/tests/test_chat_loop.py | 017e | 修改 | 移除 Darwin 作为受支持平台的测试断言 | POSIX loop 用例 |
 | backend/tests/test_chat_process.py | 007 | 新建 | Job Object 真实 spawn（Windows）与进程组兜底 |  |
 | backend/tests/test_chat_service.py | 007 | 新建 | 会话生命周期、并发、关闭、成本透出 |  |
 | backend/tests/test_chat_service.py | 008 | 修改 | interrupt、resume、回收、容量、断开与错误归一 |  |
@@ -166,6 +174,7 @@
 | backend/tests/test_launcher.py | 011 | 新建 | 端口选择、单实例锁、浏览器等待、显式端口失败 |  |
 | backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |  |
 | backend/tests/test_paths.py | 017c | 新建 | 原子写、不可写报错、回落三情形 | `test_write_text_atomic_*` / `test_choose_windows_root_*`（7 例） |
+| backend/tests/test_platform_support.py | 017e | 新建 | 覆盖支持平台与拒绝平台及 lifespan 拒绝 | 平台校验用例 |
 | backend/tests/test_port_risk.py | 017 | 新建 | 判定表逐条用例 |  |
 | backend/tests/test_port_risk.py | 017d | 修改 | 断言受限→caution，保留身份类 blocked | `test_restricted_details_are_caution` |
 | backend/tests/test_ports_api.py | 016 | 新建 | 假探针覆盖排序、受限行、空列表、探针失败 503、未授权 401 |  |
@@ -220,6 +229,7 @@
 | docs/plan/file-map.md | 016b | 自动生成 | map.py 合并本卡文件表 |  |
 | docs/plan/file-map.md | 017 | 自动生成 | map.py 合并本卡文件表 |  |
 | docs/plan/file-map.md | 017d | 修改 | `map.py` 生成 | — |
+| docs/plan/file-map.md | 017e | 修改 | `map.py` 生成 | — |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |  |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |  |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |  |
@@ -406,10 +416,12 @@
 | rules/frontend.md | 001 | 新建 | 前端请求 / 状态 / 组件约束 |  |
 | rules/git.md | 001 | 新建 | 提交粒度与消息格式 |  |
 | rules/testing.md | 001 | 新建 | 测试顺序、只测行为、边界必须覆盖 |  |
+| rules/testing.md | 017e | 修改 | 明确验收主机与平台支持边界 | 测试规则 |
 | scripts/build_win.py | 011 | 新建 | Windows 前端构建 + PyInstaller onedir + zip + 校验 |  |
 | scripts/check.py | 001 | 新建 | 一键验收，串起全部检查 |  |
 | scripts/check.py | 012 | 修改 | 新增「异平台类型」步骤：本机平台之外再跑一遍 `mypy --platform` |  |
 | scripts/check.py | 017b | 改 | 加 `--only` / `--quiet` | `run()`、`parse_args()`、`main()` 全文 54 行 |
+| scripts/check.py | 017e | 修改 | macOS/未知主机拒绝运行验收 | `main()` |
 | scripts/guards.py | 001 | 新建 | `scope` / `forbidden` / `spec` 三道门禁 |  |
 | scripts/guards.py | 006 | 修改 | forbidden 增加 .vue/.css 的 px / hex 检查 |  |
 | scripts/guards.py | 017b | 改 | 校验当前卡的关键位置列与实现要点节 | `check_task_card()` 222-258、新增 `file_map_header()` |
@@ -443,6 +455,8 @@
 | specs/017c-windows-runtime/spec.md | 017d | 修改 | 计划文档注释补 017d 日期 | scope 注释行 |
 | specs/017d-exit-wsl/log.md | 017d | 新建 | 本文件 | — |
 | specs/017d-exit-wsl/spec.md | 017d | 新建 | 本卡验收与范围 | — |
+| specs/017e-platform-policy/log.md | 017e | 新建 | 本文件 | — |
+| specs/017e-platform-policy/spec.md | 017e | 新建 | 本卡验收与范围 | — |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |  |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |  |
 | specs/CURRENT | 003 | 修改 | 指向 003 |  |
@@ -461,6 +475,7 @@
 | specs/CURRENT | 016b | 修改 | 指向 016b |  |
 | specs/CURRENT | 017 | 修改 | 指向 017 |  |
 | specs/CURRENT | 017d | 修改 | 指向 017d | — |
+| specs/CURRENT | 017e | 修改 | 指向 017e | — |
 | specs/CURRENT | 023 | 修改 | 指向 023 |  |
 | specs/_template/log.md | 017b | 改 | 文件表加「关键位置」列 | 表头 7-9 行 |
 | specs/_template/spec.md | 017b | 改 | 加「实现要点」小节 | 全文 39 行 |

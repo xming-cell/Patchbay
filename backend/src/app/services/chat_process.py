@@ -126,7 +126,7 @@ def _proc_children() -> dict[int, list[int]] | None:
 
 
 def _ps_children() -> dict[int, list[int]]:
-    """macOS/BSD fallback when /proc is unavailable."""
+    """Use ps as a Linux fallback when /proc is unavailable."""
 
     children: dict[int, list[int]] = {}
     try:

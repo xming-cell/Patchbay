@@ -33,6 +33,7 @@ from app.core.local_auth import (
     write_runtime,
 )
 from app.core.paths import resolve_app_paths
+from app.core.platform_support import ensure_supported_platform
 from app.core.version import __version__
 from app.services.chat import ChatService
 from app.services.history import HistoryService
@@ -57,6 +58,7 @@ def _runtime_port() -> int:
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
+    ensure_supported_platform()
     paths = resolve_app_paths()
     paths.ensure()
     port = getattr(_app.state, "default_port", None) or _runtime_port()

@@ -95,6 +95,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
 
 
 def main(argv: list[str]) -> int:
+    if sys.platform not in {"win32", "linux"}:
+        print(
+            f"[FAIL] Patchbay checks support only Windows and Linux; {sys.platform} is unsupported.",
+            flush=True,
+        )
+        return 2
     args = parse_args(argv)
     wanted = [item.strip() for item in args.only.split(",") if item.strip()]
     unknown = [item for item in wanted if item not in STAGES]

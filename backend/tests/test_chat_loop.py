@@ -37,11 +37,10 @@ def test_windows_selector_loop_is_rejected() -> None:
     assert "python -m app.dev" in info.value.message
 
 
-def test_posix_selector_loop_is_allowed() -> None:
+def test_linux_selector_loop_is_allowed() -> None:
     loop = _new_selector_loop()
     try:
         ensure_subprocess_capable_loop(loop, platform="linux")
-        ensure_subprocess_capable_loop(loop, platform="darwin")
     finally:
         loop.close()
 
