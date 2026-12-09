@@ -1,12 +1,12 @@
 import { createRouter, createWebHistory } from 'vue-router'
 
 import AiView from '../views/AiView.vue'
-import ComingSoonView from '../views/ComingSoonView.vue'
 import EnvView from '../views/EnvView.vue'
 import HistoryView from '../views/HistoryView.vue'
 import PackagesView from '../views/PackagesView.vue'
 import PortsView from '../views/PortsView.vue'
 import StyleGuideView from '../views/StyleGuideView.vue'
+import ToolConfigView from '../views/ToolConfigView.vue'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -43,8 +43,7 @@ const router = createRouter({
     {
       path: '/tool-config',
       name: 'tool-config',
-      component: ComingSoonView,
-      props: { title: '工具配置', description: '集中查看与编辑各工具的配置文件。' },
+      component: ToolConfigView,
     },
     {
       path: '/styleguide',

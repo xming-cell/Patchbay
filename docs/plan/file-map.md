@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 24 张卡、489 行。
+> 覆盖 25 张卡、508 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -37,6 +37,7 @@
 | PROGRESS.md | 017d | 修改 | 收卡时当前状态/未决/下一步 | — |
 | PROGRESS.md | 017e | 修改 | 当前状态和下一步 | — |
 | PROGRESS.md | 018 | 修改 | 记录当前卡与下一步 | 当前状态 / 下一步 |
+| PROGRESS.md | 019 | 修改 | 收卡时改写成当前一条 | 三个小节 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |  |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |  |
 | README.md | 002 | 修改 | v7 范围与限制 |  |
@@ -65,6 +66,7 @@
 | backend/src/app/api/ports.py | 017d | 修改 | 注入 owner_port/WSL 探测；新增 /wsl-kill | `get_ports_service()`、`wsl_kill_process()` |
 | backend/src/app/api/profiles.py | 004 | 新建 | Profile CRUD + CC Switch preview/import + 单条测试 |  |
 | backend/src/app/api/system.py | 011 | 新建 | `GET /api/app/version` 与 `POST /api/app/shutdown` |  |
+| backend/src/app/api/tool_config.py | 019 | 新建 | `GET /api/tool-config` 路由与依赖注入 | `get_tool_config_service()` / `get_tool_config()` |
 | backend/src/app/api/workspaces.py | 009 | 新建 | 工作区目录浏览的 HTTP 入口 |  |
 | backend/src/app/api/workspaces.py | 023 | 修改 | 新增 include_files 查询参数并透传 |  |
 | backend/src/app/core/config.py | 001 | 新建 | 应用配置读取 |  |
@@ -96,6 +98,7 @@
 | backend/src/app/main.py | 017d | 修改 | lifespan 起 dev 退出 watcher | `lifespan()` 内 `_watch_dev_shutdown` |
 | backend/src/app/main.py | 017e | 修改 | 应用 lifespan 开始前拒绝不支持平台 | `lifespan()` |
 | backend/src/app/main.py | 018 | 修改 | packages service 生命周期与 router 注册 | `lifespan()` / router includes |
+| backend/src/app/main.py | 019 | 修改 | 挂载 tool-config 路由 | `include_router` 块（约 124-134 行） |
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |  |
 | backend/src/app/repositories/history.py | 010 | 新建 | SQLite 建表/迁移/备份/损坏检测；conversation 与 message 的读写 |  |
 | backend/src/app/repositories/package_probe.py | 018 | 新建 | 固定 argv 探测九种管理器并解析结果 | `PackageProbe.probe()` / manager parsers |
@@ -104,6 +107,7 @@
 | backend/src/app/repositories/process_control.py | 017 | 新建 | 结束进程的 OS 边界：terminate → 2s → kill |  |
 | backend/src/app/repositories/secrets.py | 004 | 新建 | Windows Credential Manager（ctypes `win32cred`）存取删，target `patchbay:profile:<id>` |  |
 | backend/src/app/repositories/secrets.py | 017e | 修改 | 删除注释中的 macOS 支持暗示 | 模块文档 |
+| backend/src/app/repositories/tool_config_probe.py | 019 | 新建 | 只读探测：JSON 文件读取、CC Switch provider 计数 | `read_json_file()` / `count_providers()` |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |  |
 | backend/src/app/repositories/wsl_probe.py（待建） | 017d | 新建 | 调 wsl.exe 枚举发行版、解析 ss、在 WSL 内 kill | `WslCliProbe.snapshot()` / `kill()` |
 | backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |  |
@@ -118,6 +122,7 @@
 | backend/src/app/schemas/ports.py | 017 | 修改 | PortRow 增详情与风险字段；新增 KillRequest / KillResult |  |
 | backend/src/app/schemas/ports.py | 017d | 修改 | 新字段与 WSL 请求/结果模型 | `PortRow`、新增 `WslApp`/`WslKillRequest`/`WslKillResult` |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |  |
+| backend/src/app/schemas/tool_config.py | 019 | 新建 | 只读工具配置快照的 wire 模型与枚举 | `ToolConfigSource` / `ToolConfigSnapshot` |
 | backend/src/app/schemas/workspace.py | 009 | 新建 | 目录、父级、快捷入口的响应模型 |  |
 | backend/src/app/schemas/workspace.py | 023 | 修改 | 条目增加 kind（dir/file），默认 dir 保持 009 兼容 |  |
 | backend/src/app/services/cc_switch.py | 004 | 新建 | 只读 `cc-switch.db`：列 provider、`settings_config.env` → Profile 字段映射 |  |
@@ -145,6 +150,7 @@
 | backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |  |
 | backend/src/app/services/resolver.py | 007 | 修改 | 继承环境改为白名单 |  |
 | backend/src/app/services/resolver.py | 009 | 修改 | 环境变量按 model / effort 覆盖值注入 |  |
+| backend/src/app/services/tool_config.py | 019 | 新建 | 工具注册表 + cwd 解析 + 脱敏/裁剪 | `ClaudeCodeAdapter.sources()` / `ToolConfigService.snapshot()` |
 | backend/src/app/services/workspace_browser.py | 009 | 新建 | 列子目录、父级、快捷入口与错误归一 |  |
 | backend/src/app/services/workspace_browser.py | 023 | 修改 | list_directory 支持 include_files，目录在前、同类按 casefold 排序 |  |
 | backend/src/app/static.py | 011 | 新建 | 前端 `dist` 解析、SPA fallback、缓存头与防穿越 |  |
@@ -199,6 +205,8 @@
 | backend/tests/test_resolver.py | 009 | 修改 | 覆盖 model / effort 的环境变量覆盖 |  |
 | backend/tests/test_secrets.py | 004 | 新建 | Credential Manager 存取删（Windows 外 skip 不用 `.skip` 装饰器） |  |
 | backend/tests/test_static.py | 011 | 新建 | 静态托管、SPA fallback、API 隔离、缺 dist 的测试 |  |
+| backend/tests/test_tool_config_api.py | 019 | 新建 | API 契约：鉴权、四行顺序、cwd 来源、脱敏、部分失败 | fixture + 各 `test_*` |
+| backend/tests/test_tool_config_probe.py | 019 | 新建 | 探针单测：缺失/坏 JSON/超大/CC Switch | 各 `test_*` 函数 |
 | backend/tests/test_workspaces_api.py | 009 | 新建 | 工作区 API 的正常、非法、权限与 token 用例 |  |
 | backend/tests/test_workspaces_api.py | 023 | 修改 | 覆盖 include_files 的文件/目录/排序与默认隐藏 |  |
 | backend/tests/test_wsl_probe.py（待建） | 017d | 新建 | 假 runner 解析/缓存/未识别/超时 | — |
@@ -239,6 +247,7 @@
 | docs/plan/file-map.md | 017d | 修改 | `map.py` 生成 | — |
 | docs/plan/file-map.md | 017e | 修改 | `map.py` 生成 | — |
 | docs/plan/file-map.md | 018 | 修改 | `map.py` 自动重建 | 018 路径行 |
+| docs/plan/file-map.md | 019 | 修改 | `scripts/map.py` 重新生成 | 自动生成 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |  |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |  |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |  |
@@ -303,6 +312,7 @@
 | frontend/src/__tests__/Timeline.spec.ts | 014 | 新建 | 分组与答案选择的单测 |  |
 | frontend/src/__tests__/TokenBootstrap.spec.ts | 011 | 新建 | fragment token 在路由前进入内存 |  |
 | frontend/src/__tests__/TokenGate.spec.ts | 017c | 新建 | 粘贴框与 401 清 token 的三条行为 | 三个用例 |
+| frontend/src/__tests__/ToolConfigView.spec.ts | 019 | 新建 | 页面行为测试 | 各 `it()` |
 | frontend/src/__tests__/ToolLogo.spec.ts | 006 | 新建 | logo 加载失败回退 monogram |  |
 | frontend/src/__tests__/WorkspacePicker.spec.ts | 009 | 新建 | 浏览、父级、最近工作区与选择 |  |
 | frontend/src/api/app.ts | 011 | 新建 | `/api/app/version` 与 `shutdown` 的前端调用 |  |
@@ -321,6 +331,7 @@
 | frontend/src/api/profiles.ts | 009 | 修改 | 导出 authHeaders，供 chat API 复用 |  |
 | frontend/src/api/profiles.ts | 011 | 修改 | 启动时抓取 fragment token 的导出函数 |  |
 | frontend/src/api/session.ts | 017c | 新建 | 401 的全局状态与订阅 | `markUnauthorized` / `onUnauthorizedChange` |
+| frontend/src/api/toolConfig.ts | 019 | 新建 | 类型 + `fetchToolConfig()` | `fetchToolConfig` |
 | frontend/src/api/workspaces.ts | 009 | 新建 | 工作区列表请求 |  |
 | frontend/src/api/workspaces.ts | 023 | 修改 | 条目 kind 与 listWorkspaces(includeFiles) 参数 |  |
 | frontend/src/assets/logos/claude.svg | 006 | 新建 | 本地单色工具 logo |  |
@@ -372,10 +383,12 @@
 | frontend/src/components/shell/TokenGate.vue | 017c | 新建 | 粘贴 token 的最小表单 | `submit()` |
 | frontend/src/components/shell/ToolLogo.vue | 006 | 新建 | 工具 logo + 加载失败 monogram 兜底 |  |
 | frontend/src/components/shell/ToolRail.vue | 006 | 新建 | 200px 工具列，仅 Claude Code |  |
+| frontend/src/components/toolconfig/ToolConfigTable.vue | 019 | 新建 | 来源表格 + 行内展开 + 原文切换 | `toggle()` / `toggleReveal()` / `displayContent()` |
 | frontend/src/components/ui/Button.vue | 006 | 新建 | primary / ghost / danger + 图标按钮 |  |
 | frontend/src/components/ui/Dialog.vue | 006 | 新建 | 遮罩 + 右侧抽屉 / 居中 |  |
 | frontend/src/components/ui/Dialog.vue | 017 | 修改 | 新增 size="port" 抽屉宽度 |  |
 | frontend/src/components/ui/Field.vue | 006 | 新建 | label + input + 错误行 |  |
+| frontend/src/components/ui/JsonViewer.vue | 019 | 新建 | 只读 JSON 展示：滚动 / 展开 / 复制 | `props.value` / `visibleText` / `copy()` |
 | frontend/src/main.ts | 001 | 新建 | 挂载 Vue 应用 |  |
 | frontend/src/main.ts | 006 | 修改 | 引入 tokens.css |  |
 | frontend/src/main.ts | 011 | 修改 | 路由初始化前调用 token 抓取 |  |
@@ -387,6 +400,7 @@
 | frontend/src/router/index.ts | 010 | 改 | 注册 `/history` 路由 |  |
 | frontend/src/router/index.ts | 016 | 修改 | 加 `/ports`、`/packages`、`/tool-config` 三条路由 |  |
 | frontend/src/router/index.ts | 018 | 修改 | `/packages` 使用 PackagesView 替换占位页 | `/packages` route |
+| frontend/src/router/index.ts | 019 | 修改 | `/tool-config` 指向 ToolConfigView | import 第 3-10 行 / 路由 43-47 行 |
 | frontend/src/stores/chat.ts | 009 | 新建 | 会话状态机；用 open 返回的 chat id，`turn_end` 后继续读到 EOF |  |
 | frontend/src/stores/chat.ts | 010 | 改 | `historyId`、恢复/回填、活动会话持久化、继续发送 |  |
 | frontend/src/stores/chatEvents.ts | 009 | 新建 | SSE reducer；不把 CLI session id 覆盖 chat id |  |
@@ -399,6 +413,7 @@
 | frontend/src/style.css | 001 | 新建 | 全局样式 |  |
 | frontend/src/styles/tokens.css | 006 | 新建 | tokens 唯一来源 + 旧变量兼容别名 |  |
 | frontend/src/styles/tokens.css | 017 | 修改 | 新增 --port-drawer-w |  |
+| frontend/src/styles/tokens.css | 019 | 修改 | 追加 `--row-h` / `--code-max-h` / 状态底色 / 时长 | 文件末尾 `:root` |
 | frontend/src/test/setup.ts | 017c | 新建 | Node 26 下补 localStorage/sessionStorage 垫片 | `createStorage()` |
 | frontend/src/utils/timeline.ts | 014 | 新建 | 按用户消息分段，选出回答与过程项 |  |
 | frontend/src/views/AiView.vue | 006 | 新建 | AI 三栏骨架、空态与禁用输入 |  |
@@ -423,6 +438,7 @@
 | frontend/src/views/PortsView.vue | 017 | 修改 | 行选中、抽屉、确认框、结束提示与刷新 |  |
 | frontend/src/views/PortsView.vue | 017d | 修改 | 自身退出、WSL 结束分流与提示 | `requestKill()`、`confirmKill()` |
 | frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |  |
+| frontend/src/views/ToolConfigView.vue | 019 | 新建 | 页面：页头 / 工具切换 / 骨架 / 错误 / 空态 | `load()` / `activeTool` |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |  |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |  |
 | frontend/vitest.config.ts | 017c | 修改 | 挂 setupFiles | `test.setupFiles` |
@@ -473,6 +489,8 @@
 | specs/017e-platform-policy/spec.md | 017e | 新建 | 本卡验收与范围 | — |
 | specs/018-global-packages/log.md | 018 | 新建 | 本文件与文件地图 | — |
 | specs/018-global-packages/spec.md | 018 | 新建 | 本卡 DoD、边界、实现要点与验收记录 | — |
+| specs/019-tool-config/log.md | 019 | 新建 | 本表 | — |
+| specs/019-tool-config/spec.md | 019 | 新建 | 本卡需求与验收 | — |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |  |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |  |
 | specs/CURRENT | 003 | 修改 | 指向 003 |  |
@@ -493,6 +511,7 @@
 | specs/CURRENT | 017d | 修改 | 指向 017d | — |
 | specs/CURRENT | 017e | 修改 | 指向 017e | — |
 | specs/CURRENT | 018 | 修改 | 指向 018 | — |
+| specs/CURRENT | 019 | 修改 | 指向 019 | 单行 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |  |
 | specs/_template/log.md | 017b | 改 | 文件表加「关键位置」列 | 表头 7-9 行 |
 | specs/_template/spec.md | 017b | 改 | 加「实现要点」小节 | 全文 39 行 |

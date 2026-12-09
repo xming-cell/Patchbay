@@ -22,6 +22,7 @@ from app.api import packages as packages_api
 from app.api import ports as ports_api
 from app.api import profiles as profiles_api
 from app.api import system as system_api
+from app.api import tool_config as tool_config_api
 from app.api import workspaces as workspaces_api
 from app.api.health import router as health_router
 from app.core.config import settings
@@ -131,6 +132,7 @@ def create_app(port: int | None = None) -> FastAPI:
     app.include_router(packages_api.router)
     app.include_router(ports_api.router)
     app.include_router(system_api.router)
+    app.include_router(tool_config_api.router)
     # The SPA catch-all must stay last: it must never shadow an API route.
     static_site.install_spa(app, static_site.resolve_dist_dir())
     return app

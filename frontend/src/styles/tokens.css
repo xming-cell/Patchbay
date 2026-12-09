@@ -61,6 +61,15 @@
   --overlay: rgb(0 0 0 / 55%);
   --shadow-overlay: 0 8px 32px rgb(0 0 0 / 45%);
   --shadow: var(--shadow-overlay);
+
+  --row-h: 36px;
+  --row-h-lg: 44px;
+  --code-max-h: 240px;
+  --ok-bg: rgb(63 185 80 / 12%);
+  --warn-bg: rgb(210 153 34 / 14%);
+  --danger-bg: rgb(248 81 73 / 12%);
+  --dur-fast: 120ms;
+  --dur-base: 200ms;
 }
 
 *,
