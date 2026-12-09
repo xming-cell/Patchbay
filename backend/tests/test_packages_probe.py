@@ -101,9 +101,8 @@ def test_yarn_reads_json_tree_and_uses_global_directory(
     assert result.state is PackageManagerState.AVAILABLE
     assert result.packages[0].name == "@types/node"
     assert result.packages[0].version == "22.1.0"
-    assert result.packages[0].install_location == (
-        "/home/user/.config/yarn/global/node_modules/@types/node"
-    )
+    expected_location = Path("/home/user/.config/yarn/global") / "node_modules" / "@types" / "node"
+    assert result.packages[0].install_location == str(expected_location)
 
 
 def test_pip_lists_distributions_from_external_python(
@@ -199,7 +198,7 @@ def test_scoop_reads_current_manifest_without_running_shell(
     assert result.state is PackageManagerState.AVAILABLE
     assert result.packages[0].name == "fzf"
     assert result.packages[0].version == "0.55.0"
-    assert result.packages[0].install_location.endswith("/fzf/current")
+    assert result.packages[0].install_location == str(current.resolve())
 
 
 def test_cargo_install_list_parses_crate_version(
@@ -215,7 +214,8 @@ def test_cargo_install_list_parses_crate_version(
     assert result.state is PackageManagerState.AVAILABLE
     assert result.packages[0].name == "cargo-edit"
     assert result.packages[0].version == "0.13.3"
-    assert result.packages[0].install_location.endswith(".cargo/bin")
+    expected_bin = Path.home() / ".cargo" / "bin"
+    assert result.packages[0].install_location == str(expected_bin)
 
 
 def test_go_lists_bin_tool_and_reads_embedded_module_version(
