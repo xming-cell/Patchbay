@@ -18,6 +18,7 @@ from app.api import chat as chat_api
 from app.api import doctor as doctor_api
 from app.api import env as env_api
 from app.api import history as history_api
+from app.api import packages as packages_api
 from app.api import ports as ports_api
 from app.api import profiles as profiles_api
 from app.api import system as system_api
@@ -37,6 +38,7 @@ from app.core.platform_support import ensure_supported_platform
 from app.core.version import __version__
 from app.services.chat import ChatService
 from app.services.history import HistoryService
+from app.services.packages import PackagesService
 from app.services.registry import RegistryService
 from app.services.resolver import ResolverService
 from app.services.workspace_browser import WorkspaceBrowser
@@ -77,6 +79,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     _app.state.history_service = history
     _app.state.chat_service = chat
     _app.state.workspace_browser = WorkspaceBrowser()
+    packages = PackagesService()
+    _app.state.packages_service = packages
     chat.start_reaper()
     try:
         yield
@@ -86,6 +90,7 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
             with suppress(asyncio.CancelledError):
                 await dev_exit_task
         await chat.close_all()
+        packages.close()
         current = read_runtime(paths)
         if current is not None and current.pid == info.pid and current.token == info.token:
             clear_runtime(paths)
@@ -123,6 +128,7 @@ def create_app(port: int | None = None) -> FastAPI:
     app.include_router(workspaces_api.router)
     app.include_router(doctor_api.router)
     app.include_router(env_api.router)
+    app.include_router(packages_api.router)
     app.include_router(ports_api.router)
     app.include_router(system_api.router)
     # The SPA catch-all must stay last: it must never shadow an API route.

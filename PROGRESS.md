@@ -4,7 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 017e 平台支持策略（2026-12-08）：产品目标为 Windows，Linux 用于开发/CI，macOS 明确不支持；CI/check.py 仅验收 Linux 与 Windows，应用启动在不支持平台显式拒绝。
+- 018 `/packages` 全局包页完成（2026-12-09）：覆盖 Node / Python / Windows / Rust / Go；局部失败可独立重试；全量验收通过（backend 378 passed, frontend 108 passed）。
 - 最后更新：2026-12-08
 
 ## 未决问题
@@ -19,4 +19,4 @@
 - 017 未做 PyInstaller 实机验证 psutil 新字段（随下次 Windows 打包确认，不阻塞）。
 
 ## 下一步
-- 018 `/packages` 全局包页（依赖 016；017d 已收卡，019–025 按 plan2 顺序顺延）。
+- 下一步按 `plan2.md` 开始 019 `/tool-config` 工具配置只读页。

@@ -4,6 +4,7 @@ import AiView from '../views/AiView.vue'
 import ComingSoonView from '../views/ComingSoonView.vue'
 import EnvView from '../views/EnvView.vue'
 import HistoryView from '../views/HistoryView.vue'
+import PackagesView from '../views/PackagesView.vue'
 import PortsView from '../views/PortsView.vue'
 import StyleGuideView from '../views/StyleGuideView.vue'
 
@@ -37,8 +38,7 @@ const router = createRouter({
     {
       path: '/packages',
       name: 'packages',
-      component: ComingSoonView,
-      props: { title: '全局包', description: '查看全局安装的命令行工具与版本。' },
+      component: PackagesView,
     },
     {
       path: '/tool-config',
