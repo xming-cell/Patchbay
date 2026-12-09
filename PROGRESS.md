@@ -4,7 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 019 `/tool-config` 工具配置只读页完成（2026-12-09）：`GET /api/tool-config` 四来源固定顺序（本机 `~/.claude/settings.json` / 本机 `~/.claude.json` / 项目 `.claude/settings.json` / CC Switch DB 只读），脱敏 / 256 KiB 裁剪 / 缺失 / 失败分行动；前端只读页 + 工具切换 + 行内 JsonViewer + 「显示原文」开关。全量验收通过（backend 400 passed, 1 skipped；frontend 24 文件 117 passed）。
+- 019 `/tool-config` 工具配置只读页完成（2026-12-09）：`GET /api/tool-config` 四来源固定顺序（本机 `~/.claude/settings.json` / 本机 `~/.claude.json` / 项目 `.claude/settings.json` / CC Switch DB 只读），脱敏 / 256 KiB 裁剪 / 缺失 / 失败分行动；前端只读页 + 工具切换 + 行内 JsonViewer + 「显示原文」开关。CI follow-up 修正 Windows 用例的 POSIX 路径硬编码；全量验收通过（backend 400 passed, 1 skipped；frontend 24 文件 117 passed）。
 - 最后更新：2026-12-09
 
 ## 未决问题

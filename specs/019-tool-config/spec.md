@@ -103,6 +103,8 @@ docs/plan/file-map.md
 
 命令：`uv run python scripts/check.py`
 
+CI follow-up：Windows job 上 `test_machine_file_is_parsed_and_masked` 原先把 `display_path` 写死为 POSIX `/`，与边界用例 9 的 Windows 原生 `\\` 约定冲突。将期望值改为按当前平台构造路径；这是修正跨平台测试期望，不是放宽实现行为。
+
 ```text
 
 === guard spec ===
@@ -224,6 +226,79 @@ $ vitest --run
    Start at  16:56:44
    Duration  17.99s (transform 44.80s, setup 3.85s, import 80.20s, tests 22.72s, environment 108.35s)
 
+
+All checks passed.
+```
+
+CI follow-up 验收（`uv run python scripts/check.py`）：
+
+```text
+=== guard spec ===
+
+=== guard: spec ===
+[ok] specs/019-tool-config: spec.md + log.md, 19 file row(s)
+[ok] PROGRESS.md 16/30 lines
+[ok] TROUBLESHOOTING.md 17 section(s) well formed
+
+[guard] PASS
+
+=== guard scope ===
+
+=== guard: scope ===
+task card: specs/019-tool-config (19 path rules)
+[ok] 4 changed file(s), all within scope
+
+[guard] PASS
+
+=== guard forbidden ===
+
+=== guard: forbidden ===
+[ok] no banned patterns in source
+
+[guard] PASS
+
+=== file map ===
+[ok] docs/plan/file-map.md: 508 row(s) from 25 card(s)
+
+=== backend lint ===
+All checks passed!
+
+=== backend format ===
+94 files already formatted
+
+=== backend types ===
+Success: no issues found in 55 source files
+
+=== backend types (win32) ===
+Success: no issues found in 55 source files
+
+=== backend tests ===
+........................................................................ [ 17%]
+........................................................................ [ 35%]
+................................s....................................... [ 53%]
+........................................................................ [ 71%]
+........................................................................ [ 89%]
+.........................................                                [100%]
+400 passed, 1 skipped in 27.14s
+
+=== frontend types ===
+$ vue-tsc --build
+
+=== frontend lint ===
+$ run-s "lint:*"
+$ oxlint . --fix
+$ eslint . --fix --cache
+
+=== frontend tests ===
+$ vitest --run
+
+ RUN  v4.1.12 /home/dev/projects/project4/frontend
+
+
+ Test Files  24 passed (24)
+      Tests  117 passed (117)
+   Start at  17:59:01
+   Duration  37.81s (transform 73.29s, setup 5.14s, import 120.24s, tests 53.70s, environment 290.57s)
 
 All checks passed.
 ```

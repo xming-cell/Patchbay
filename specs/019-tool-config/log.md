@@ -24,6 +24,10 @@
 | PROGRESS.md | 修改 | 收卡时改写成当前一条 | 三个小节 |
 | docs/plan/file-map.md | 修改 | `scripts/map.py` 重新生成 | 自动生成 |
 
+## CI follow-up
+
+`backend/tests/test_tool_config_api.py` 的 display path 断言改为按当前平台构造期望路径，匹配边界用例 9 的 Windows 分隔符约定。
+
 ## 本卡消耗
 
 | 项 | 值 |

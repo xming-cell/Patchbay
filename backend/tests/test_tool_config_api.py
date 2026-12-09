@@ -183,7 +183,7 @@ def test_machine_file_is_parsed_and_masked(api: ApiClient) -> None:
 
     assert row["state"] == "parsed"
     assert row["fields_count"] == 3
-    assert row["display_path"] == "~/.claude/settings.json"
+    assert row["display_path"] == str(Path("~") / ".claude" / "settings.json")
     assert row["masked"] is True
     assert row["content"]["env"]["ANTHROPIC_AUTH_TOKEN"] == "••••"
     assert row["content"]["machineID"] == "••••"
