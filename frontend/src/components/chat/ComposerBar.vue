@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { nextTick, ref } from 'vue'
-import { ArrowUp, Paperclip, Square } from 'lucide-vue-next'
+import { ArrowUp, LoaderCircle, Paperclip, Square } from 'lucide-vue-next'
 import Button from '../ui/Button.vue'
 import FilePicker from './FilePicker.vue'
 
@@ -10,6 +10,7 @@ const props = withDefaults(
     disabled?: boolean
     workspace?: string | null
     canSend?: boolean
+    opening?: boolean
     streaming?: boolean
     stopping?: boolean
     placeholder?: string
@@ -18,6 +19,7 @@ const props = withDefaults(
     disabled: false,
     workspace: null,
     canSend: false,
+    opening: false,
     streaming: false,
     stopping: false,
     placeholder: '输入消息，Enter 发送，Shift+Enter 换行',
@@ -39,7 +41,7 @@ function onInput(event: Event): void {
 }
 
 function openPicker(): void {
-  if (props.disabled || props.streaming || !props.workspace) {
+  if (props.disabled || props.opening || props.streaming || !props.workspace) {
     return
   }
   pickerOpen.value = true
@@ -68,12 +70,15 @@ function onKeydown(event: KeyboardEvent): void {
     return
   }
   event.preventDefault()
-  if (props.canSend && !props.streaming) {
+  if (props.canSend && !props.opening && !props.streaming) {
     emit('send')
   }
 }
 
 function onSubmit(): void {
+  if (props.opening) {
+    return
+  }
   if (props.streaming) {
     if (!props.stopping) {
       emit('stop')
@@ -102,7 +107,7 @@ function onSubmit(): void {
     <div class="composer-bar">
       <Button
         variant="ghost"
-        :disabled="disabled || streaming || !workspace"
+        :disabled="disabled || opening || streaming || !workspace"
         title="插入 @ 文件引用"
         @click="openPicker"
       >
@@ -113,13 +118,14 @@ function onSubmit(): void {
       <slot name="meta" />
       <Button
         size="icon"
-        :variant="streaming ? 'ghost' : 'primary'"
-        :disabled="streaming ? stopping : !canSend"
-        :title="streaming ? '停止生成' : '发送'"
-        :aria-label="streaming ? '停止' : '发送'"
+        :variant="streaming || opening ? 'ghost' : 'primary'"
+        :disabled="opening || (streaming ? stopping : !canSend)"
+        :title="opening ? '正在发送' : streaming ? '停止生成' : '发送'"
+        :aria-label="opening ? '正在发送' : streaming ? '停止' : '发送'"
         @click="onSubmit"
       >
-        <Square v-if="streaming" :size="14" />
+        <LoaderCircle v-if="opening" :size="16" class="opening-icon" />
+        <Square v-else-if="streaming" :size="14" />
         <ArrowUp v-else :size="16" />
       </Button>
     </div>
@@ -171,6 +177,16 @@ function onSubmit(): void {
 
 .composer-input:disabled {
   cursor: not-allowed;
+}
+
+.opening-icon {
+  animation: opening-spin 1s linear infinite;
+}
+
+@keyframes opening-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 .composer-bar {

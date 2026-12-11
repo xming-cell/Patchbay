@@ -150,7 +150,7 @@ const composerPlaceholder = computed(() => {
 })
 
 const displayError = computed(() => {
-  if (chat.error) {
+  if (chat.error && chat.transcript.lastTurn !== 'failed') {
     return chat.error
   }
   if (profiles.error && !profiles.loading) {
@@ -158,6 +158,11 @@ const displayError = computed(() => {
   }
   return null
 })
+const turnError = computed(() =>
+  chat.transcript.lastTurn === 'failed'
+    ? chat.error ?? '本轮未能完成。'
+    : null,
+)
 
 watch(
   () => profiles.defaultProfile,
@@ -285,8 +290,11 @@ function onSelectEffort(value: EffortLevel | null): void {
           :live="chat.streaming"
           :can-retry="chat.canRetry"
           :retry-needs-new-conversation="chat.retryNeedsNewConversation"
+          :turn-error="turnError"
+          :show-config="showConfigAction"
           @retry="onRetry"
           @new-chat="onNewChat"
+          @config="shell.openConfig"
         />
 
         <ChatBanner
@@ -300,6 +308,7 @@ function onSelectEffort(value: EffortLevel | null): void {
           :disabled="composerDisabled"
           :workspace="workspaces.current"
           :can-send="canSend"
+          :opening="chat.opening"
           :streaming="chat.streaming"
           :stopping="chat.stopping"
           :placeholder="composerPlaceholder"

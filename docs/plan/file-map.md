@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 25 张卡、508 行。
+> 覆盖 26 张卡、521 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -38,6 +38,7 @@
 | PROGRESS.md | 017e | 修改 | 当前状态和下一步 | — |
 | PROGRESS.md | 018 | 修改 | 记录当前卡与下一步 | 当前状态 / 下一步 |
 | PROGRESS.md | 019 | 修改 | 收卡时改写成当前一条 | 三个小节 |
+| PROGRESS.md | 020 | 修改 | 收卡时更新为当前状态 | 当前状态 / 下一步 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |  |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |  |
 | README.md | 002 | 修改 | v7 范围与限制 |  |
@@ -248,6 +249,7 @@
 | docs/plan/file-map.md | 017e | 修改 | `map.py` 生成 | — |
 | docs/plan/file-map.md | 018 | 修改 | `map.py` 自动重建 | 018 路径行 |
 | docs/plan/file-map.md | 019 | 修改 | `scripts/map.py` 重新生成 | 自动生成 |
+| docs/plan/file-map.md | 020 | 修改 | 由 `scripts/map.py` 更新任务卡地图 | 自动生成 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |  |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |  |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |  |
@@ -265,6 +267,7 @@
 | docs/release/manual-e2e.md | 011 | 新建 | 5 分钟手动验收剧本与记录表 |  |
 | docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |  |
 | docs/spikes/chat-runtime.md | 003 | 修改 | 追加 §9 SDK 常驻/保护/进程树实测 |  |
+| docs/superpowers/plans/2026-12-09-core-flow.md | 020 | 新建 | 本卡分步实现计划 | Tasks 1–2 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |  |
 | frontend/index.html | 006 | 修改 | 中文 lang + Patchbay title |  |
 | frontend/package.json | 001 | 新建 | 前端依赖与脚本（type-check / lint / vitest） |  |
@@ -279,12 +282,14 @@
 | frontend/src/__tests__/AiView.spec.ts | 009 | 修改 | 新空态、工作区与发送可用性断言 |  |
 | frontend/src/__tests__/AiView.spec.ts | 010 | 改 | 恢复横幅、刷新回填、后端重启后空白 |  |
 | frontend/src/__tests__/AiView.spec.ts | 015 | 修改 | 无默认配置显示向导、跳过不持久化（原「旧空态」用例结构替换） |  |
+| frontend/src/__tests__/AiView.spec.ts | 020 | 修改 | 覆盖连接中、流式等待、失败恢复的可见行为 | `it()` |
 | frontend/src/__tests__/App.spec.ts | 001 | 新建 | 首页渲染测试 |  |
 | frontend/src/__tests__/App.spec.ts | 006 | 修改 | 重写 / → /ai 的壳测试 |  |
 | frontend/src/__tests__/App.spec.ts | 015 | 修改 | 壳层用例原断言旧空态文案，改为断言向导渲染（结构变化，非放宽） |  |
 | frontend/src/__tests__/ChatStore.spec.ts | 009 | 新建 | chat store 的会话打开、流式、工具卡、停止、重试、401 与多轮 |  |
 | frontend/src/__tests__/ChatStore.spec.ts | 010 | 改 | 历史 id 透传、活动会话存取、继续发送 |  |
 | frontend/src/__tests__/ChatStore.spec.ts | 014 | 修改 | thinking 事件落库断言 |  |
+| frontend/src/__tests__/ChatStore.spec.ts | 020 | 修改 | 覆盖工具调用中断后的失败状态 | `it()` |
 | frontend/src/__tests__/ChatStream.spec.ts | 009 | 新建 | SSE 分帧、CRLF、坏 JSON、401 与提前结束 cancel |  |
 | frontend/src/__tests__/ComposerBar.spec.ts | 009 | 新建 | 发送键、锁定态与 @ 插入 |  |
 | frontend/src/__tests__/ComposerBar.spec.ts | 023 | 修改 | 新行为：打开选择器并插入 `@src/a.ts `；无工作区时按钮禁用 |  |
@@ -338,12 +343,14 @@
 | frontend/src/components/chat/ChatBanner.vue | 009 | 新建 | 错误 / 提示横幅 |  |
 | frontend/src/components/chat/ChatEmpty.vue | 009 | 新建 | 未选工作区与首条消息前的空态 |  |
 | frontend/src/components/chat/ComposerBar.vue | 009 | 新建 | 输入、发送 / 停止 / 重试与锁定态 |  |
+| frontend/src/components/chat/ComposerBar.vue | 020 | 修改 | 发送/连接中的可见状态与防重入 | `props.opening` / `onSubmit()` |
 | frontend/src/components/chat/ComposerBar.vue | 023 | 修改 | @文件 按钮改为打开选择器并插入 `@相对路径`；无工作区/禁用/流式时禁用 |  |
 | frontend/src/components/chat/FilePicker.vue | 023 | 新建 | 工作区根内浏览目录/文件、过滤、发出相对根的正斜杠路径 |  |
 | frontend/src/components/chat/MarkdownBody.vue | 009 | 新建 | marked + DOMPurify 的助手消息渲染 |  |
 | frontend/src/components/chat/MessageBubble.vue | 009 | 新建 | 用户 / 助手消息与工具卡片容器 |  |
 | frontend/src/components/chat/MessageList.vue | 009 | 新建 | 消息列表与自动滚动 |  |
 | frontend/src/components/chat/MessageList.vue | 014 | 修改 | 改成按 timeline 渲染 |  |
+| frontend/src/components/chat/MessageList.vue | 020 | 修改 | 等待状态及单处轮次错误/恢复动作 | `showPending` / 轮次错误区域 |
 | frontend/src/components/chat/ModelMenu.vue | 009 | 新建 | 按 Profile 分组的模型与强度选择；弹层右对齐、限宽、只纵向滚动 |  |
 | frontend/src/components/chat/ProcessTrace.vue | 014 | 新建 | 折叠的过程区（思考 + 工具 + 中间文字）+ 回答 |  |
 | frontend/src/components/chat/ToolCard.vue | 009 | 新建 | 工具调用折叠 / 展开与结果回填 |  |
@@ -403,9 +410,11 @@
 | frontend/src/router/index.ts | 019 | 修改 | `/tool-config` 指向 ToolConfigView | import 第 3-10 行 / 路由 43-47 行 |
 | frontend/src/stores/chat.ts | 009 | 新建 | 会话状态机；用 open 返回的 chat id，`turn_end` 后继续读到 EOF |  |
 | frontend/src/stores/chat.ts | 010 | 改 | `historyId`、恢复/回填、活动会话持久化、继续发送 |  |
+| frontend/src/stores/chat.ts | 020 | 修改 | 网络断流时统一完成失败轮次状态 | `runTurn()` |
 | frontend/src/stores/chatEvents.ts | 009 | 新建 | SSE reducer；不把 CLI session id 覆盖 chat id |  |
 | frontend/src/stores/chatEvents.ts | 010 | 改 | 从历史消息构建 transcript、恢复横幅数据 |  |
 | frontend/src/stores/chatEvents.ts | 014 | 修改 | thinking 条目、按内容块切开文字、block 指针 |  |
+| frontend/src/stores/chatEvents.ts | 020 | 修改 | 失败收尾时退出运行中的工具状态 | `failChatTurn()` |
 | frontend/src/stores/history.ts | 010 | 新建 | 历史列表状态、筛选、详情加载、归档动作、恢复入口 |  |
 | frontend/src/stores/profiles.ts | 004 | 新建 | 列表、默认、导入选择、测试状态的 Pinia store |  |
 | frontend/src/stores/shell.ts | 006 | 新建 | rail / 配置 / 设置抽屉状态 |  |
@@ -422,6 +431,7 @@
 | frontend/src/views/AiView.vue | 010 | 改 | 恢复横幅、刷新自动回填、新对话清理活动 id |  |
 | frontend/src/views/AiView.vue | 014 | 修改 | 把 streaming 传给列表驱动 live 模式 |  |
 | frontend/src/views/AiView.vue | 015 | 修改 | 无默认配置时在空态位置渲染向导，替代原三段空态；跳过只影响本次会话 |  |
+| frontend/src/views/AiView.vue | 020 | 修改 | 将 store 流程状态接到对话 UI | `displayError` / `ComposerBar` / `MessageList` |
 | frontend/src/views/AiView.vue | 023 | 修改 | 把当前工作区传给 ComposerBar |  |
 | frontend/src/views/ComingSoonView.vue | 016 | 新建 | `/packages`、`/tool-config` 的共用占位页，018/019 替换 |  |
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |  |
@@ -491,6 +501,8 @@
 | specs/018-global-packages/spec.md | 018 | 新建 | 本卡 DoD、边界、实现要点与验收记录 | — |
 | specs/019-tool-config/log.md | 019 | 新建 | 本表 | — |
 | specs/019-tool-config/spec.md | 019 | 新建 | 本卡需求与验收 | — |
+| specs/020-core-flow/log.md | 020 | 新建 | 本卡文件地图 | — |
+| specs/020-core-flow/spec.md | 020 | 新建 | 本卡目标、验收、范围与边界 | — |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |  |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |  |
 | specs/CURRENT | 003 | 修改 | 指向 003 |  |
@@ -512,6 +524,7 @@
 | specs/CURRENT | 017e | 修改 | 指向 017e | — |
 | specs/CURRENT | 018 | 修改 | 指向 018 | — |
 | specs/CURRENT | 019 | 修改 | 指向 019 | 单行 |
+| specs/CURRENT | 020 | 修改 | 指向当前任务卡 020 | 单行 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |  |
 | specs/_template/log.md | 017b | 改 | 文件表加「关键位置」列 | 表头 7-9 行 |
 | specs/_template/spec.md | 017b | 改 | 加「实现要点」小节 | 全文 39 行 |

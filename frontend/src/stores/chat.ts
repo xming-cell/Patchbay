@@ -17,6 +17,7 @@ import {
   applyChatEvent,
   beginTurn,
   createTranscript,
+  failChatTurn,
   hasAssistantText,
   hasToolItems,
   transcriptFromHistory,
@@ -314,10 +315,7 @@ export const useChatStore = defineStore('chat', () => {
       if (!sawEnd) {
         error.value = '连接中断，可重试。'
         errorCode.value = 'stream_interrupted'
-        transcript.value = {
-          ...transcript.value,
-          lastTurn: 'failed',
-        }
+        transcript.value = failChatTurn(transcript.value)
       }
     } catch (reason) {
       if (runId !== runCounter) {
@@ -325,10 +323,7 @@ export const useChatStore = defineStore('chat', () => {
       }
       applyFailure(reason)
       if (!sawEnd) {
-        transcript.value = {
-          ...transcript.value,
-          lastTurn: 'failed',
-        }
+        transcript.value = failChatTurn(transcript.value)
       }
     } finally {
       if (activeController === controller) {

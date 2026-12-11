@@ -16,6 +16,14 @@ function makeResponse(body: unknown): Response {
   } as unknown as Response
 }
 
+function makeErrorResponse(body: unknown, status: number): Response {
+  return {
+    ok: false,
+    status,
+    json: () => Promise.resolve(body),
+  } as unknown as Response
+}
+
 function makeProfile(): Profile {
   return {
     id: 'p1',
@@ -178,6 +186,7 @@ describe('AiView', () => {
     await wrapper.get('[aria-label="发送"]').trigger('click')
 
     expect((wrapper.get('textarea').element as HTMLTextAreaElement).value).toBe('')
+    expect(wrapper.get('[aria-label="正在发送"]').attributes('disabled')).toBeDefined()
 
     resolveOpen({
       ok: false,
@@ -275,5 +284,360 @@ describe('AiView', () => {
     expect(wrapper.text()).toContain('原配置：主配置')
     expect(wrapper.text()).toContain('claude-sonnet-4-5')
     expect(wrapper.find('textarea').attributes('disabled')).toBeUndefined()
+  })
+
+  it('shows a waiting state until the first assistant stream event', async () => {
+    let streamController: ReadableStreamDefaultController<Uint8Array> | null = null
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        if (url === '/api/chat/sessions') {
+          return makeResponse({
+            session_id: 's1',
+            profile_id: 'p1',
+            cwd: '/home/dev/project',
+            state: 'open',
+            cli_session_id: null,
+            total_cost_usd: 0,
+            model: 'claude-sonnet-4-5',
+            effort: 'high',
+            history_id: null,
+            resumed: false,
+            profile_name: null,
+            profile_snapshot: null,
+          })
+        }
+        if (url.endsWith('/turns')) {
+          const body = new ReadableStream<Uint8Array>({
+            start(controller) {
+              streamController = controller
+            },
+          })
+          return { ok: true, status: 200, body } as unknown as Response
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+
+    const pinia = (wrapper.vm as unknown as { $pinia: ReturnType<typeof createPinia> }).$pinia
+    useWorkspacesStore(pinia).current = '/home/dev/project'
+    await nextTick()
+    await wrapper.get('textarea').setValue('hello')
+    await wrapper.get('[aria-label="发送"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('正在思考'))
+    streamController!.enqueue(
+      new TextEncoder().encode(
+        'data: {"type":"assistant_delta","seq":1,"text":"hi"}\n\n',
+      ),
+    )
+    await vi.waitFor(() => expect(wrapper.text()).not.toContain('正在思考'))
+    streamController!.enqueue(
+      new TextEncoder().encode(
+        'data: {"type":"turn_end","seq":2,"reason":"completed"}\n\n',
+      ),
+    )
+    streamController!.close()
+    await flushPromises()
+  })
+
+  it('keeps an empty turn error inline and retries without duplicating the user message', async () => {
+    let turns = 0
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        if (url === '/api/chat/sessions') {
+          return makeResponse({
+            session_id: 's1',
+            profile_id: 'p1',
+            cwd: '/home/dev/project',
+            state: 'open',
+            cli_session_id: null,
+            total_cost_usd: 0,
+            model: 'claude-sonnet-4-5',
+            effort: 'high',
+            history_id: null,
+            resumed: false,
+            profile_name: null,
+            profile_snapshot: null,
+          })
+        }
+        if (url.endsWith('/turns')) {
+          turns += 1
+          if (turns === 1) {
+            return makeErrorResponse(
+              { code: 'upstream_unavailable', message: '服务暂时不可用' },
+              503,
+            )
+          }
+          return {
+            ok: true,
+            status: 200,
+            body: new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    'data: {"type":"assistant_delta","seq":1,"text":"恢复成功"}\n\n',
+                  ),
+                )
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    'data: {"type":"turn_end","seq":2,"reason":"completed"}\n\n',
+                  ),
+                )
+                controller.close()
+              },
+            }),
+          } as unknown as Response
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+
+    const pinia = (wrapper.vm as unknown as { $pinia: ReturnType<typeof createPinia> }).$pinia
+    useWorkspacesStore(pinia).current = '/home/dev/project'
+    await nextTick()
+    await wrapper.get('textarea').setValue('hello')
+    await wrapper.get('[aria-label="发送"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('服务暂时不可用'))
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').find('button').exists()).toBe(true)
+    expect(wrapper.text().match(/hello/g)).toHaveLength(1)
+
+    await wrapper.get('[role="alert"] button').trigger('click')
+    await vi.waitFor(() => expect(wrapper.text()).toContain('恢复成功'))
+
+    expect(wrapper.text().match(/hello/g)).toHaveLength(1)
+    expect(wrapper.find('[role="alert"]').exists()).toBe(false)
+  })
+
+  it('keeps partial assistant output on failure without offering a retry', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        if (url === '/api/chat/sessions') {
+          return makeResponse({
+            session_id: 's1',
+            profile_id: 'p1',
+            cwd: '/home/dev/project',
+            state: 'open',
+            cli_session_id: null,
+            total_cost_usd: 0,
+            model: 'claude-sonnet-4-5',
+            effort: 'high',
+            history_id: null,
+            resumed: false,
+            profile_name: null,
+            profile_snapshot: null,
+          })
+        }
+        if (url.endsWith('/turns')) {
+          return {
+            ok: true,
+            status: 200,
+            body: new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    'data: {"type":"assistant_delta","seq":1,"text":"部分回复"}\n\n',
+                  ),
+                )
+                controller.close()
+              },
+            }),
+          } as unknown as Response
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+
+    const pinia = (wrapper.vm as unknown as { $pinia: ReturnType<typeof createPinia> }).$pinia
+    useWorkspacesStore(pinia).current = '/home/dev/project'
+    await nextTick()
+    await wrapper.get('textarea').setValue('hello')
+    await wrapper.get('[aria-label="发送"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('连接中断'))
+    expect(wrapper.text()).toContain('部分回复')
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.findAll('button').filter((button) => button.text() === '重试')).toHaveLength(0)
+  })
+
+  it('shows a non-retryable error for a failed turn with partial output', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        if (url === '/api/chat/sessions') {
+          return makeResponse({
+            session_id: 's1',
+            profile_id: 'p1',
+            cwd: '/home/dev/project',
+            state: 'open',
+            cli_session_id: null,
+            total_cost_usd: 0,
+            model: 'claude-sonnet-4-5',
+            effort: 'high',
+            history_id: null,
+            resumed: false,
+            profile_name: null,
+            profile_snapshot: null,
+          })
+        }
+        if (url.endsWith('/turns')) {
+          return {
+            ok: true,
+            status: 200,
+            body: new ReadableStream<Uint8Array>({
+              start(controller) {
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    'data: {"type":"assistant_delta","seq":1,"text":"部分回复"}\n\n',
+                  ),
+                )
+                controller.enqueue(
+                  new TextEncoder().encode(
+                    'data: {"type":"turn_end","seq":2,"reason":"failed"}\n\n',
+                  ),
+                )
+                controller.close()
+              },
+            }),
+          } as unknown as Response
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+
+    const pinia = (wrapper.vm as unknown as { $pinia: ReturnType<typeof createPinia> }).$pinia
+    useWorkspacesStore(pinia).current = '/home/dev/project'
+    await nextTick()
+    await wrapper.get('textarea').setValue('hello')
+    await wrapper.get('[aria-label="发送"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('部分回复'))
+    expect(wrapper.find('[role="alert"]').exists()).toBe(true)
+    expect(wrapper.find('[role="alert"]').text()).toContain('本轮未能完成')
+    expect(wrapper.findAll('button').filter((button) => button.text() === '重试')).toHaveLength(0)
+  })
+
+  it('keeps the config action beside an unauthorized turn error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        if (url === '/api/chat/sessions') {
+          return makeResponse({
+            session_id: 's1',
+            profile_id: 'p1',
+            cwd: '/home/dev/project',
+            state: 'open',
+            cli_session_id: null,
+            total_cost_usd: 0,
+            model: 'claude-sonnet-4-5',
+            effort: 'high',
+            history_id: null,
+            resumed: false,
+            profile_name: null,
+            profile_snapshot: null,
+          })
+        }
+        if (url.endsWith('/turns')) {
+          return makeErrorResponse(
+            { code: 'unauthorized', message: 'token expired' },
+            401,
+          )
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+
+    const pinia = (wrapper.vm as unknown as { $pinia: ReturnType<typeof createPinia> }).$pinia
+    useWorkspacesStore(pinia).current = '/home/dev/project'
+    await nextTick()
+    await wrapper.get('textarea').setValue('hello')
+    await wrapper.get('[aria-label="发送"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('需要本地访问令牌'))
+    const turnAlert = wrapper.get('[role="alert"]')
+    expect(turnAlert.text()).toContain('打开配置')
+    expect(turnAlert.text()).toContain('重试')
+  })
+
+  it('offers a new conversation instead of retrying a closed session', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        const url = String(input)
+        if (url.startsWith('/api/workspaces')) {
+          return makeResponse(listing)
+        }
+        if (url === '/api/chat/sessions') {
+          return makeResponse({
+            session_id: 's1',
+            profile_id: 'p1',
+            cwd: '/home/dev/project',
+            state: 'open',
+            cli_session_id: null,
+            total_cost_usd: 0,
+            model: 'claude-sonnet-4-5',
+            effort: 'high',
+            history_id: null,
+            resumed: false,
+            profile_name: null,
+            profile_snapshot: null,
+          })
+        }
+        if (url.endsWith('/turns')) {
+          return makeErrorResponse(
+            { code: 'chat_session_not_found', message: 'missing' },
+            404,
+          )
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+    const wrapper = mountView()
+    await flushPromises()
+
+    const pinia = (wrapper.vm as unknown as { $pinia: ReturnType<typeof createPinia> }).$pinia
+    useWorkspacesStore(pinia).current = '/home/dev/project'
+    await nextTick()
+    await wrapper.get('textarea').setValue('hello')
+    await wrapper.get('[aria-label="发送"]').trigger('click')
+
+    await vi.waitFor(() => expect(wrapper.text()).toContain('新建对话'))
+    expect(wrapper.findAll('[role="alert"]')).toHaveLength(1)
+    expect(wrapper.get('[role="alert"]').find('button').text()).toBe('新建对话')
+    expect(wrapper.findAll('button').filter((button) => button.text() === '重试')).toHaveLength(0)
   })
 })

@@ -308,6 +308,34 @@ describe('chat store', () => {
     expect(store.canRetry).toBe(false)
   })
 
+  it('stops showing a tool call as running when its stream ends unexpectedly', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL) => {
+        if (String(input) === '/api/chat/sessions') {
+          return jsonResponse(session)
+        }
+        return sseResponse([
+          frame({
+            type: 'tool_use',
+            seq: 1,
+            tool_use_id: 't1',
+            name: 'Read',
+            input: { file_path: '/a.ts' },
+          }),
+        ])
+      }),
+    )
+
+    const store = useChatStore()
+    await store.send('look', selection)
+
+    const tool = store.transcript.items.find((item) => item.kind === 'tool')
+    expect(tool).toMatchObject({ call: { running: false } })
+    expect(store.transcript.lastTurn).toBe('failed')
+    expect(store.canRetry).toBe(false)
+  })
+
   it('records the active chat and restores it after a refresh', async () => {
     const active = {
       ...session,

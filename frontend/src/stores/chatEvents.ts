@@ -116,6 +116,15 @@ export function beginTurn(state: ChatTranscript): ChatTranscript {
   }
 }
 
+export function failChatTurn(state: ChatTranscript): ChatTranscript {
+  const items = state.items.map((item) =>
+    item.kind === 'tool' && item.call.running
+      ? { ...item, call: { ...item.call, running: false } }
+      : item,
+  )
+  return { ...state, items, lastTurn: 'failed', block: null }
+}
+
 function numberValue(value: unknown): number | null {
   return typeof value === 'number' && Number.isFinite(value) ? value : null
 }

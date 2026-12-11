@@ -4,7 +4,7 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 019 `/tool-config` 工具配置只读页完成（2026-12-09）：`GET /api/tool-config` 四来源固定顺序（本机 `~/.claude/settings.json` / 本机 `~/.claude.json` / 项目 `.claude/settings.json` / CC Switch DB 只读），脱敏 / 256 KiB 裁剪 / 缺失 / 失败分行动；前端只读页 + 工具切换 + 行内 JsonViewer + 「显示原文」开关。CI follow-up 修正 Windows 用例的 POSIX 路径硬编码；全量验收通过（backend 400 passed, 1 skipped；frontend 24 文件 117 passed）。
+- 020 核心对话流程实现与验收完成（2026-12-09）：连接阶段有发送反馈，流式首事件前有等待状态；轮次错误与重试/新建/配置动作归位到该轮；断流后未完成工具不再显示运行中，保留 009 的空失败重试边界。全量验收通过（backend 400 passed, 1 skipped；frontend 24 文件 124 passed）；提交等待授权。
 - 最后更新：2026-12-09
 
 ## 未决问题
@@ -13,4 +13,4 @@
 - 010 只做归档不做删除；单条删除 / 清空留后续卡。
 
 ## 下一步
-- 下一步按 `plan2.md` 的顺序开始下一张卡。
+- 下一步授权提交 020；提交后按 `plan2.md` 顺序开始 021 一致性收口。
