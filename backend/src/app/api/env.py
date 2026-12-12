@@ -2,16 +2,19 @@
 
 from __future__ import annotations
 
+import sys
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 
 from app.core.local_auth import require_local_token
 from app.repositories.windows_env import default_env_source
+from app.repositories.wsl_probe import WslCliProbe
 from app.schemas.env import (
     EnvExport,
     EnvScopeName,
     EnvSnapshot,
+    EnvSourceName,
     OpenEditorResult,
     RevealedEnvVariable,
 )
@@ -25,14 +28,16 @@ router = APIRouter(
 
 
 def get_env_service() -> EnvVarsService:
-    return EnvVarsService(default_env_source())
+    wsl = WslCliProbe() if sys.platform == "win32" else None
+    return EnvVarsService(default_env_source(), wsl=wsl)
 
 
 @router.get("", response_model=EnvSnapshot)
 async def read_environment(
     service: Annotated[EnvVarsService, Depends(get_env_service)],
+    refresh: Annotated[bool, Query()] = False,
 ) -> EnvSnapshot:
-    return service.snapshot()
+    return service.snapshot(refresh=refresh)
 
 
 @router.get("/variable", response_model=RevealedEnvVariable)
@@ -40,8 +45,10 @@ async def reveal_environment_variable(
     scope: EnvScopeName,
     name: Annotated[str, Query(min_length=1, max_length=256)],
     service: Annotated[EnvVarsService, Depends(get_env_service)],
+    source: EnvSourceName = EnvSourceName.WINDOWS,
+    distro: Annotated[str, Query(max_length=128)] = "",
 ) -> RevealedEnvVariable:
-    return service.reveal(scope, name)
+    return service.reveal(scope, name, source=source, distro=distro)
 
 
 @router.get("/export", response_model=EnvExport)

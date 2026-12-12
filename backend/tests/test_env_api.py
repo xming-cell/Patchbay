@@ -17,6 +17,33 @@ from app.schemas.env import EnvScopeName
 from app.services.env_vars import EnvVarsService
 
 
+class FakeWslEnv:
+    def __init__(self) -> None:
+        self.distros = ["Ubuntu-24.04", "Debian"]
+        self.error_distros: set[str] = set()
+
+    def list_distros(
+        self,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[str]:
+        return list(self.distros)
+
+    def read_env(
+        self,
+        distro: str,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> dict[str, str]:
+        if distro in self.error_distros:
+            raise OSError("wsl timeout")
+        if distro == "Debian":
+            return {"EDITOR": "nano"}
+        return {"EDITOR": "vim", "API_KEY": "wsl-live-1234567890"}
+
+
 @dataclass
 class ApiClient:
     client: TestClient
@@ -68,6 +95,36 @@ def test_snapshot_returns_both_scopes_and_masks_secrets(api: ApiClient) -> None:
     assert user["PATH"]["entries"][0]["raw"] == r"C:\Windows"
     assert body["scopes"][0]["warnings"] == ["PATH 中有 2 个空条目已忽略"]
     assert "sk-live-1234567890" not in response.text
+
+
+def test_snapshot_adds_separate_wsl_scope_and_masks_wsl_secret(api: ApiClient) -> None:
+    wsl = FakeWslEnv()
+    wsl.distros = ["Ubuntu-24.04", "Debian"]
+    app.dependency_overrides[get_env_service] = lambda: EnvVarsService(api.source, wsl=wsl)
+
+    response = api.client.get("/api/env", headers=api.headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    wsl_scopes = [scope for scope in body["scopes"] if scope["source"] == "wsl"]
+    assert [scope["distro"] for scope in wsl_scopes] == ["Ubuntu-24.04", "Debian"]
+    ubuntu = {item["name"]: item for item in wsl_scopes[0]["variables"]}
+    assert ubuntu["API_KEY"]["is_secret"] is True
+    assert ubuntu["API_KEY"]["value"] == "wsl-••••7890"
+    assert "wsl-live-1234567890" not in response.text
+
+
+def test_snapshot_keeps_windows_scopes_when_one_wsl_distro_fails(api: ApiClient) -> None:
+    wsl = FakeWslEnv()
+    wsl.error_distros = {"Debian"}
+    app.dependency_overrides[get_env_service] = lambda: EnvVarsService(api.source, wsl=wsl)
+
+    response = api.client.get("/api/env", headers=api.headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [scope["scope"] for scope in body["scopes"]] == ["user", "machine", "wsl"]
+    assert any("Debian" in warning for warning in body["warnings"])
 
 
 def test_export_is_masked_and_marked_not_revealed(api: ApiClient) -> None:

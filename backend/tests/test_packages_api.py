@@ -52,6 +52,48 @@ class FakePackageProbe:
         )
 
 
+class FakeWslPackages:
+    def __init__(self) -> None:
+        self.distros = ["Ubuntu-24.04", "Debian"]
+        self.error_distros: set[str] = set()
+
+    def list_distros(
+        self,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[str]:
+        return list(self.distros)
+
+    def probe(
+        self,
+        distro: str,
+        manager: PackageManager,
+        deadline: float,
+        *,
+        force: bool = False,
+    ) -> ManagerProbeResult:
+        if distro in self.error_distros:
+            return ManagerProbeResult(
+                manager=manager,
+                state=PackageManagerState.ERROR,
+                packages=[],
+                message="读取超时,请重试",
+            )
+        return ManagerProbeResult(
+            manager=manager,
+            state=PackageManagerState.AVAILABLE,
+            packages=[
+                PackageRow(
+                    name=f"{distro}-{manager.value}-package",
+                    version="2.0.0",
+                    manager=manager,
+                    install_location=f"/wsl/{distro}/{manager.value}",
+                )
+            ],
+        )
+
+
 @dataclass
 class ApiClient:
     client: TestClient
@@ -102,7 +144,42 @@ def test_snapshot_has_five_ecosystems_and_manager_rows(api: ApiClient) -> None:
         "version": "1.2.3",
         "manager": "npm",
         "install_location": "/packages/npm",
+        "source": "windows",
+        "distro": "",
     }
+
+
+def test_wsl_package_snapshots_remain_separate_and_windows_is_preserved(
+    api: ApiClient,
+) -> None:
+    wsl = FakeWslPackages()
+    wsl.error_distros = {"Debian"}
+    service = PackagesService(api.probe, wsl=wsl)
+    app.dependency_overrides[get_packages_service] = lambda: service
+
+    response = api.client.get("/api/packages", headers=api.headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    ubuntu_ecosystems = [
+        item
+        for item in body["ecosystems"]
+        if item["source"] == "wsl" and item["distro"] == "Ubuntu-24.04"
+    ]
+    debian_ecosystems = [
+        item
+        for item in body["ecosystems"]
+        if item["source"] == "wsl" and item["distro"] == "Debian"
+    ]
+    assert len(ubuntu_ecosystems) == 5
+    assert debian_ecosystems == []
+    ubuntu_node = next(item for item in ubuntu_ecosystems if item["ecosystem"] == "node")
+    assert ubuntu_node["packages"][0]["name"].startswith("Ubuntu-24.04-npm-package")
+    assert ubuntu_node["packages"][0]["source"] == "wsl"
+    assert ubuntu_node["packages"][0]["distro"] == "Ubuntu-24.04"
+    assert any("Debian" in warning for warning in body["warnings"])
+    windows = [item for item in body["ecosystems"] if item["source"] == "windows"]
+    assert len(windows) == 5
 
 
 def test_manager_failure_is_local_and_retry_preserves_other_results(api: ApiClient) -> None:

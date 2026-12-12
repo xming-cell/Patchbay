@@ -41,7 +41,10 @@ const current = computed<PackageEcosystemSnapshot | null>(
 
 const visibleRows = computed(() => {
   const needle = search.value.trim().toLocaleLowerCase()
-  return (current.value?.packages ?? []).filter((row) => {
+  const packages = (snapshot.value?.ecosystems ?? [])
+    .filter((item) => item.ecosystem === activeEcosystem.value)
+    .flatMap((item) => item.packages)
+  return packages.filter((row) => {
     if (activeManager.value !== 'all' && row.manager !== activeManager.value) {
       return false
     }
@@ -70,7 +73,9 @@ function formatTime(value: string): string {
 }
 
 function countFor(ecosystem: PackageEcosystem): number {
-  return snapshot.value?.ecosystems.find((item) => item.ecosystem === ecosystem)?.packages.length ?? 0
+  return (snapshot.value?.ecosystems ?? [])
+    .filter((item) => item.ecosystem === ecosystem)
+    .reduce((total, item) => total + item.packages.length, 0)
 }
 
 function managerLabel(manager: PackageManager): string {
@@ -168,6 +173,16 @@ onMounted(() => {
         </button>
       </template>
     </PageHeader>
+
+    <p
+      v-for="warning in snapshot?.warnings ?? []"
+      :key="warning"
+      class="source-warning"
+      role="status"
+      data-testid="packages-source-warning"
+    >
+      {{ warning }}
+    </p>
 
     <PageState
       v-if="error"

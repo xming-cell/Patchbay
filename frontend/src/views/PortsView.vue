@@ -88,14 +88,14 @@ function formatTime(iso: string): string {
   return date.toLocaleTimeString('zh-CN', { hour12: false })
 }
 
-async function load(): Promise<void> {
+async function load(refresh = false): Promise<void> {
   if (loading.value) {
     return
   }
   loading.value = true
   error.value = ''
   try {
-    const next = await fetchPorts()
+    const next = await fetchPorts(refresh)
     snapshot.value = next
     lastRefreshed.value = formatTime(next.generated_at)
   } catch (cause) {
@@ -248,12 +248,22 @@ onMounted(() => {
           type="button"
           data-testid="refresh-ports"
           :disabled="loading"
-          @click="load"
+          @click="load(true)"
         >
           {{ loading ? '刷新中…' : '刷新' }}
         </button>
       </template>
     </PageHeader>
+
+    <p
+      v-for="warning in snapshot?.warnings ?? []"
+      :key="warning"
+      class="source-warning"
+      role="status"
+      data-testid="ports-source-warning"
+    >
+      {{ warning }}
+    </p>
 
     <PageState
       v-if="error"
@@ -262,7 +272,7 @@ onMounted(() => {
       test-id="ports-error"
     >
       <template #action>
-        <button type="button" data-testid="retry-ports" :disabled="loading" @click="load">
+        <button type="button" data-testid="retry-ports" :disabled="loading" @click="load(false)">
           重试
         </button>
       </template>
@@ -310,7 +320,7 @@ onMounted(() => {
         test-id="ports-empty"
       >
         <template #action>
-          <button type="button" data-testid="empty-refresh" :disabled="loading" @click="load">
+          <button type="button" data-testid="empty-refresh" :disabled="loading" @click="load(false)">
             刷新
           </button>
         </template>

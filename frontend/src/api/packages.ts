@@ -19,6 +19,8 @@ export interface PackageRow {
   version: string
   manager: PackageManager
   install_location: string
+  source?: 'windows' | 'wsl'
+  distro?: string
 }
 
 export interface PackageManagerStatus {
@@ -31,12 +33,15 @@ export interface PackageEcosystemSnapshot {
   ecosystem: PackageEcosystem
   packages: PackageRow[]
   managers: PackageManagerStatus[]
+  source?: 'windows' | 'wsl'
+  distro?: string
 }
 
 export interface PackagesSnapshot {
   generated_at: string
   cached: boolean
   ecosystems: PackageEcosystemSnapshot[]
+  warnings?: string[]
 }
 
 export interface FetchPackagesOptions {

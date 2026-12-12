@@ -8,7 +8,23 @@ const emit = defineEmits<{
 }>()
 
 function rowKey(row: PackageRow): string {
-  return row.manager + ':' + row.name + ':' + row.install_location
+  return (
+    (row.source || 'windows') +
+    ':' +
+    (row.distro || '') +
+    ':' +
+    row.manager +
+    ':' +
+    row.name +
+    ':' +
+    row.install_location
+  )
+}
+
+function sourceLabel(row: PackageRow): string {
+  return row.source === 'wsl'
+    ? 'WSL: ' + (row.distro || '未知发行版')
+    : 'Windows'
 }
 </script>
 
@@ -30,7 +46,12 @@ function rowKey(row: PackageRow): string {
           :key="rowKey(row)"
           data-testid="package-row"
         >
-          <td class="mono" :title="row.name">{{ row.name }}</td>
+          <td class="mono" :title="row.name">
+            <span>{{ row.name }}</span>
+            <span class="source-badge" data-testid="package-source-badge">
+              {{ sourceLabel(row) }}
+            </span>
+          </td>
           <td :title="row.version">{{ row.version }}</td>
           <td>{{ row.manager }}</td>
           <td class="mono location" :title="row.install_location">{{ row.install_location }}</td>
@@ -123,6 +144,16 @@ function rowKey(row: PackageRow): string {
 
 .mono {
   font-family: var(--font-mono);
+}
+
+.source-badge {
+  display: inline-block;
+  margin-inline-start: var(--sp-1);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 0 var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .location {

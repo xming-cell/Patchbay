@@ -6,7 +6,7 @@ import os
 import sys
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request
+from fastapi import APIRouter, Depends, Query, Request
 
 from app.core.local_auth import require_local_token
 from app.repositories.port_probe import PsutilPortProbe
@@ -48,8 +48,9 @@ def get_ports_service(request: Request) -> PortsService:
 @router.get("", response_model=PortsSnapshot)
 async def read_ports(
     service: Annotated[PortsService, Depends(get_ports_service)],
+    refresh: Annotated[bool, Query()] = False,
 ) -> PortsSnapshot:
-    return service.snapshot()
+    return service.snapshot(refresh=refresh)
 
 
 @router.post("/kill", response_model=KillResult)

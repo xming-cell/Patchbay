@@ -14,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol
 
+from app.repositories.wsl_probe import WslCliProbe
 from app.schemas.packages import PackageManager, PackageManagerState, PackageRow
 
 _PYTHON_LIST_SCRIPT = (
@@ -30,6 +31,275 @@ class ManagerProbeResult:
     state: PackageManagerState
     packages: list[PackageRow]
     message: str = ""
+
+
+class WslPackageRunner(Protocol):
+    def list_distros(
+        self,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[str]: ...
+
+    def run(self, distro: str, argv: list[str], deadline: float) -> str | None: ...
+
+
+class WslPackageProbe:
+    CACHE_TTL_SECONDS = 30.0
+
+    def __init__(self, runner: WslPackageRunner | None = None) -> None:
+        self._runner = runner if runner is not None else WslCliProbe()
+        self._cache: dict[tuple[str, PackageManager], tuple[float, ManagerProbeResult]] = {}
+
+    def list_distros(
+        self,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[str]:
+        return self._runner.list_distros(force=force, deadline=deadline)
+
+    def probe(
+        self,
+        distro: str,
+        manager: PackageManager,
+        deadline: float,
+        *,
+        force: bool = False,
+    ) -> ManagerProbeResult:
+        key = (distro, manager)
+        now = time.monotonic()
+        cached = self._cache.get(key)
+        if not force and cached is not None and cached[0] > now:
+            return cached[1]
+        if manager in {PackageManager.WINGET, PackageManager.SCOOP}:
+            result = ManagerProbeResult(
+                manager,
+                PackageManagerState.NOT_INSTALLED,
+                [],
+                "未安装",
+            )
+            if result.state is not PackageManagerState.ERROR:
+                self._cache[key] = (now + self.CACHE_TTL_SECONDS, result)
+            return result
+        try:
+            packages = self._probe_manager(distro, manager, deadline)
+        except subprocess.TimeoutExpired:
+            result = ManagerProbeResult(manager, PackageManagerState.ERROR, [], "读取超时,请重试")
+        except (OSError, ValueError, json.JSONDecodeError) as exc:
+            detail = str(exc).strip()
+            result = ManagerProbeResult(
+                manager,
+                PackageManagerState.ERROR,
+                [],
+                detail[:240] or "读取失败,请重试",
+            )
+        else:
+            result = ManagerProbeResult(manager, PackageManagerState.AVAILABLE, packages)
+        result = ManagerProbeResult(
+            manager=result.manager,
+            state=result.state,
+            packages=[
+                package.model_copy(
+                    update={
+                        "source": "wsl",
+                        "distro": distro,
+                    }
+                )
+                for package in result.packages
+            ],
+            message=result.message,
+        )
+        self._cache[key] = (now + self.CACHE_TTL_SECONDS, result)
+        return result
+
+    def _probe_manager(
+        self,
+        distro: str,
+        manager: PackageManager,
+        deadline: float,
+    ) -> list[PackageRow]:
+        if manager in {PackageManager.WINGET, PackageManager.SCOOP}:
+            return []
+        if manager is PackageManager.NPM:
+            return self._npm(distro, deadline)
+        if manager is PackageManager.PNPM:
+            return self._pnpm(distro, deadline)
+        if manager is PackageManager.YARN:
+            return self._yarn(distro, deadline)
+        if manager is PackageManager.PIP:
+            return self._pip(distro, deadline)
+        if manager is PackageManager.UV:
+            return self._uv(distro, deadline)
+        if manager is PackageManager.CARGO:
+            return self._cargo(distro, deadline)
+        return self._go(distro, deadline)
+
+    def _run(self, distro: str, argv: list[str], deadline: float) -> str:
+        output = self._runner.run(distro, argv, deadline)
+        if output is None:
+            raise subprocess.TimeoutExpired(argv, max(0.05, deadline - time.monotonic()))
+        return output
+
+    def _npm(self, distro: str, deadline: float) -> list[PackageRow]:
+        root = self._run(distro, ["npm", "root", "--global"], deadline).strip()
+        listed = self._run(
+            distro,
+            ["npm", "ls", "--global", "--depth=0", "--json"],
+            deadline,
+        )
+        payload = json.loads(listed)
+        dependencies = payload.get("dependencies", {}) if isinstance(payload, dict) else {}
+        if not isinstance(dependencies, dict):
+            raise ValueError("npm 返回的依赖列表格式不正确")
+        return [
+            PackageRow(
+                name=name,
+                version=str(metadata.get("version", "")),
+                manager=PackageManager.NPM,
+                install_location=str(metadata.get("path") or f"{root}/{name}"),
+            )
+            for name, metadata in dependencies.items()
+            if isinstance(name, str) and isinstance(metadata, dict)
+        ]
+
+    def _pnpm(self, distro: str, deadline: float) -> list[PackageRow]:
+        listed = self._run(
+            distro,
+            ["pnpm", "list", "--global", "--depth=0", "--json"],
+            deadline,
+        )
+        payload = json.loads(listed)
+        entries = payload if isinstance(payload, list) else [payload]
+        rows: list[PackageRow] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            dependencies = entry.get("dependencies", {})
+            if isinstance(dependencies, dict):
+                for name, metadata in dependencies.items():
+                    if isinstance(name, str) and isinstance(metadata, dict):
+                        rows.append(
+                            PackageRow(
+                                name=name,
+                                version=str(metadata.get("version", "")),
+                                manager=PackageManager.PNPM,
+                                install_location=str(metadata.get("path") or ""),
+                            )
+                        )
+        return rows
+
+    def _yarn(self, distro: str, deadline: float) -> list[PackageRow]:
+        output = self._run(distro, ["yarn", "global", "list", "--json"], deadline)
+        rows: list[PackageRow] = []
+        for line in output.splitlines():
+            try:
+                payload = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if not isinstance(payload, dict) or payload.get("type") != "tree":
+                continue
+            data = payload.get("data")
+            if not isinstance(data, dict):
+                continue
+            trees = data.get("trees", [])
+            if not isinstance(trees, list):
+                continue
+            for tree in trees:
+                if not isinstance(tree, dict):
+                    continue
+                name_version = str(tree.get("name", ""))
+                name, separator, version = name_version.rpartition("@")
+                if not separator:
+                    name, version = name_version, ""
+                rows.append(
+                    PackageRow(
+                        name=name,
+                        version=version,
+                        manager=PackageManager.YARN,
+                        install_location="",
+                    )
+                )
+        return rows
+
+    def _pip(self, distro: str, deadline: float) -> list[PackageRow]:
+        script = _PYTHON_LIST_SCRIPT
+        output = self._run(distro, ["python3", "-c", script], deadline)
+        payload = json.loads(output)
+        if not isinstance(payload, list):
+            raise ValueError("Python 返回的包列表格式不正确")
+        return [
+            PackageRow(
+                name=str(item["name"]),
+                version=str(item["version"]),
+                manager=PackageManager.PIP,
+                install_location=str(item["install_location"]),
+            )
+            for item in payload
+            if isinstance(item, dict)
+            and isinstance(item.get("name"), str)
+            and isinstance(item.get("version"), str)
+        ]
+
+    def _uv(self, distro: str, deadline: float) -> list[PackageRow]:
+        output = self._run(distro, ["uv", "tool", "list", "--show-paths"], deadline)
+        rows: list[PackageRow] = []
+        current_name = ""
+        current_version = ""
+        location = ""
+        for line in output.splitlines():
+            if re.match(r"^[^\s].*\s+v[^ ]+$", line):
+                match = re.match(r"^([^ ]+)\s+v([^ ]+)", line)
+                if match:
+                    current_name, current_version = match.group(1), match.group(2)
+            match = re.search(r"tool environment:\s*(.+)$", line)
+            if match:
+                location = match.group(1).strip()
+            if current_name and location:
+                rows.append(
+                    PackageRow(
+                        name=current_name,
+                        version=current_version,
+                        manager=PackageManager.UV,
+                        install_location=location,
+                    )
+                )
+                current_name = ""
+                current_version = ""
+                location = ""
+        return rows
+
+    def _cargo(self, distro: str, deadline: float) -> list[PackageRow]:
+        output = self._run(distro, ["cargo", "install", "--list"], deadline)
+        rows: list[PackageRow] = []
+        for line in output.splitlines():
+            match = re.match(r"^([^\s]+)\s+v([^:]+):", line)
+            if match:
+                rows.append(
+                    PackageRow(
+                        name=match.group(1),
+                        version=match.group(2),
+                        manager=PackageManager.CARGO,
+                        install_location="",
+                    )
+                )
+        return rows
+
+    def _go(self, distro: str, deadline: float) -> list[PackageRow]:
+        gopath = self._run(distro, ["go", "env", "GOPATH"], deadline).strip()
+        if not gopath:
+            return []
+        output = self._run(distro, ["ls", "-1", f"{gopath}/bin"], deadline)
+        return [
+            PackageRow(
+                name=name,
+                version="",
+                manager=PackageManager.GO,
+                install_location=f"{gopath}/bin/{name}",
+            )
+            for name in (line.strip() for line in output.splitlines())
+            if name
+        ]
 
 
 class PackageProbeProtocol(Protocol):

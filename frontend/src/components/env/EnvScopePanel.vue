@@ -6,6 +6,7 @@ import EnvVarRow from './EnvVarRow.vue'
 
 interface Props {
   scope: EnvScope
+  scopeKey: string
   search: string
   revealed: Record<string, string>
   copiedName: string | null
@@ -18,7 +19,12 @@ const emit = defineEmits<{
   copy: [value: string, name: string]
 }>()
 
-const scopeLabel = computed(() => (props.scope.scope === 'user' ? '用户变量' : '系统变量'))
+const scopeLabel = computed(() => {
+  if (props.scope.source === 'wsl') {
+    return 'WSL: ' + (props.scope.distro || '未知发行版')
+  }
+  return props.scope.scope === 'user' ? '用户变量' : '系统变量'
+})
 
 const filtered = computed(() => {
   const query = props.search.trim().toLowerCase()
@@ -49,9 +55,9 @@ const filtered = computed(() => {
       <tbody>
         <EnvVarRow
           v-for="variable in filtered"
-          :key="scope.scope + ':' + variable.name"
+          :key="scopeKey + ':' + variable.name"
           :variable="variable"
-          :revealed-value="revealed[scope.scope + ':' + variable.name] ?? null"
+          :revealed-value="revealed[scopeKey + ':' + variable.name] ?? null"
           :copied-name="copiedName"
           @reveal="emit('reveal', $event)"
           @copy="(value, name) => emit('copy', value, name)"

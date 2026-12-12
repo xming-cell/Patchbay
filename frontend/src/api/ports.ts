@@ -35,6 +35,8 @@ export interface PortRow {
   restricted: boolean
   risk_level: RiskLevel
   risk_reason: string
+  source?: 'windows' | 'wsl'
+  distro?: string
 }
 
 export interface PortsSnapshot {
@@ -42,6 +44,7 @@ export interface PortsSnapshot {
   platform: string
   generated_at: string
   rows: PortRow[]
+  warnings?: string[]
 }
 
 export interface KillResult {
@@ -72,8 +75,9 @@ async function call<T>(path: string, init: RequestInit = {}): Promise<T> {
   }
 }
 
-export function fetchPorts(): Promise<PortsSnapshot> {
-  return call<PortsSnapshot>('/api/ports')
+export function fetchPorts(refresh = false): Promise<PortsSnapshot> {
+  const query = refresh ? '?refresh=true' : ''
+  return call<PortsSnapshot>('/api/ports' + query)
 }
 
 export function killPortProcess(pid: number, createTime: number): Promise<KillResult> {

@@ -38,6 +38,28 @@ class FakeWsl:
         self.apps: dict[int, WslApp] = {}
         self.killed: list[tuple[str, int]] = []
         self.calls: list[tuple[set[int], bool]] = []
+        self.distros: list[str] = []
+        self.rows: dict[str, list[PortRow]] = {}
+        self.error_distros: set[str] = set()
+
+    def list_distros(
+        self,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[str]:
+        return list(self.distros)
+
+    def list_ports(
+        self,
+        distro: str,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[PortRow]:
+        if distro in self.error_distros:
+            raise OSError("wsl timeout")
+        return list(self.rows.get(distro, []))
 
     def snapshot(self, ports: set[int], *, force: bool = False) -> dict[int, WslApp]:
         self.calls.append((set(ports), force))
@@ -107,6 +129,8 @@ def make_row(
     restricted: bool = False,
     family: AddressFamily = AddressFamily.IPV4,
     address: str = "127.0.0.1",
+    source: str = "windows",
+    distro: str = "",
 ) -> PortRow:
     return PortRow(
         port=port,
@@ -120,6 +144,8 @@ def make_row(
         username=username,
         create_time=create_time,
         restricted=restricted,
+        source=source,
+        distro=distro,
     )
 
 
@@ -433,6 +459,68 @@ def test_kill_denied_message_says_administrator(api: ApiClient) -> None:
 
     assert response.status_code == 403
     assert "需要管理员权限" in response.json()["message"]
+
+
+def test_snapshot_adds_separate_wsl_rows_and_preserves_windows_rows(api: ApiClient) -> None:
+    api.probe.rows = [make_row(3000, PortProtocol.TCP, pid=4321)]
+    api.wsl.distros = ["Ubuntu-24.04", "Debian"]
+    api.wsl.rows = {
+        "Ubuntu-24.04": [
+            make_row(
+                3000,
+                PortProtocol.TCP,
+                pid=1070,
+                process_name="node",
+                source="wsl",
+                distro="Ubuntu-24.04",
+            ),
+        ],
+        "Debian": [
+            make_row(
+                3000,
+                PortProtocol.TCP,
+                pid=2088,
+                process_name="python",
+                source="wsl",
+                distro="Debian",
+            ),
+        ],
+    }
+
+    response = api.client.get("/api/ports", headers=api.headers)
+
+    assert response.status_code == 200
+    rows = response.json()["rows"]
+    assert [(row["source"], row["distro"], row["pid"]) for row in rows] == [
+        ("windows", "", 4321),
+        ("wsl", "Ubuntu-24.04", 1070),
+        ("wsl", "Debian", 2088),
+    ]
+
+
+def test_snapshot_keeps_windows_rows_when_one_wsl_distro_fails(api: ApiClient) -> None:
+    api.probe.rows = [make_row(3000, PortProtocol.TCP, pid=4321)]
+    api.wsl.distros = ["Ubuntu-24.04", "Debian"]
+    api.wsl.error_distros = {"Debian"}
+    api.wsl.rows = {
+        "Ubuntu-24.04": [
+            make_row(
+                3000,
+                PortProtocol.TCP,
+                pid=1070,
+                process_name="node",
+                source="wsl",
+                distro="Ubuntu-24.04",
+            ),
+        ],
+    }
+
+    response = api.client.get("/api/ports", headers=api.headers)
+
+    assert response.status_code == 200
+    body = response.json()
+    assert [row["source"] for row in body["rows"]] == ["windows", "wsl"]
+    assert any("Debian" in warning for warning in body["warnings"])
 
 
 def test_relay_row_reports_the_inner_wsl_app(api: ApiClient) -> None:

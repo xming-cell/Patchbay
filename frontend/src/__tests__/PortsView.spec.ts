@@ -104,6 +104,26 @@ describe('PortsView', () => {
     }
   })
 
+  it('shows WSL distro source and keeps WSL warning visible', async () => {
+    installFetch(() =>
+      makeResponse({
+        supported: true,
+        platform: 'win32',
+        generated_at: '2026-12-12T08:30:00Z',
+        warnings: ['读取 WSL Debian 端口失败，已继续显示其它来源'],
+        rows: [
+          row({ source: 'wsl', distro: 'Ubuntu-24.04', pid: 1070, process_name: 'dsh' }),
+        ],
+      }),
+    )
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('WSL: Ubuntu-24.04')
+    expect(wrapper.text()).toContain('读取 WSL Debian 端口失败')
+  })
+
   it('maps the three risk levels onto pass, warn and fail dots', async () => {
     installFetch(() =>
       makeResponse(

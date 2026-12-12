@@ -56,6 +56,32 @@ def test_listing_decodes_utf16() -> None:
     assert decode_listing("Ubuntu-24.04\n".encode("utf-16-le")) == "Ubuntu-24.04\n"
 
 
+def test_list_distros_reuses_30_second_cache_and_can_force_refresh() -> None:
+    runner = FakeRunner(distros="Ubuntu-24.04\nDebian\n")
+    probe = WslCliProbe(runner=runner)
+
+    assert probe.list_distros() == ["Ubuntu-24.04", "Debian"]
+    calls_after_first = len(runner.calls)
+    assert probe.list_distros() == ["Ubuntu-24.04", "Debian"]
+    assert len(runner.calls) == calls_after_first
+
+    assert probe.list_distros(force=True) == ["Ubuntu-24.04", "Debian"]
+    assert len(runner.calls) > calls_after_first
+
+
+def test_list_ports_returns_distinct_source_rows_for_one_distro() -> None:
+    runner = FakeRunner()
+    probe = WslCliProbe(runner=runner)
+
+    rows = probe.list_ports("Ubuntu-24.04")
+
+    assert [(row.port, row.protocol.value, row.source, row.distro) for row in rows] == [
+        (3080, "tcp", "wsl", "Ubuntu-24.04"),
+        (5173, "tcp", "wsl", "Ubuntu-24.04"),
+        (9999, "tcp", "wsl", "Ubuntu-24.04"),
+    ]
+
+
 def test_parse_ss_keeps_only_listening_ports_with_a_pid() -> None:
     found = parse_ss(SS_TEXT, {3080, 9999, 4000})
 
@@ -104,6 +130,18 @@ def test_snapshot_reuses_the_cache_until_forced() -> None:
 
     probe.snapshot({3080}, force=True)
     assert len(runner.calls) > calls_after_first
+
+
+def test_failed_distro_listing_is_not_cached_as_an_empty_result() -> None:
+    probe = WslCliProbe(runner=lambda _args, _timeout: None)
+
+    for _ in range(2):
+        try:
+            probe.list_distros()
+        except OSError:
+            pass
+        else:
+            raise AssertionError("failed listing should raise")
 
 
 def test_snapshot_reports_unknown_when_the_listing_fails() -> None:

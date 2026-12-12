@@ -1,7 +1,7 @@
 import { ApiError, requestJson } from './client'
 import { getLocalToken } from './profiles'
 
-export type EnvScopeName = 'user' | 'machine'
+export type EnvScopeName = 'user' | 'machine' | 'wsl'
 
 export interface PathEntry {
   raw: string
@@ -19,6 +19,8 @@ export interface EnvScope {
   scope: EnvScopeName
   variables: EnvVariable[]
   warnings: string[]
+  source?: 'windows' | 'wsl'
+  distro?: string
 }
 
 export interface EnvSnapshot {
@@ -26,6 +28,7 @@ export interface EnvSnapshot {
   platform: string
   scopes: EnvScope[]
   generated_at: string
+  warnings?: string[]
 }
 
 export interface EnvExport {
@@ -71,8 +74,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   }
 }
 
-export function fetchEnvSnapshot(): Promise<EnvSnapshot> {
-  return call<EnvSnapshot>('/api/env', { headers: authHeaders(false) })
+export function fetchEnvSnapshot(refresh = false): Promise<EnvSnapshot> {
+  const query = refresh ? '?refresh=true' : ''
+  return call<EnvSnapshot>('/api/env' + query, { headers: authHeaders(false) })
 }
 
 export function fetchEnvExport(): Promise<EnvExport> {
@@ -82,8 +86,16 @@ export function fetchEnvExport(): Promise<EnvExport> {
 export function revealEnvVariable(
   scope: EnvScopeName,
   name: string,
+  source: 'windows' | 'wsl' = 'windows',
+  distro: string = '',
 ): Promise<RevealedEnvVariable> {
   const query = new URLSearchParams({ scope, name })
+  if (source === 'wsl') {
+    query.set('source', 'wsl')
+    if (distro) {
+      query.set('distro', distro)
+    }
+  }
   return call<RevealedEnvVariable>('/api/env/variable?' + query.toString(), {
     headers: authHeaders(false),
   })

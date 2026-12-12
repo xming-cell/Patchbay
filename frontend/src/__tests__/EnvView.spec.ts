@@ -126,6 +126,68 @@ describe('EnvView', () => {
     expect(wrapper.text()).toContain('PATH 中有 1 个空条目已忽略')
   })
 
+  it('keeps two WSL distros separately selectable', async () => {
+    installFetch({
+      '/api/env': {
+        ...snapshot,
+        scopes: [
+          ...snapshot.scopes,
+          {
+            scope: 'wsl',
+            source: 'wsl',
+            distro: 'Ubuntu-24.04',
+            warnings: [],
+            variables: [{ name: 'EDITOR', value: 'vim', is_secret: false, entries: [] }],
+          },
+          {
+            scope: 'wsl',
+            source: 'wsl',
+            distro: 'Debian',
+            warnings: [],
+            variables: [{ name: 'SHELL', value: 'bash', is_secret: false, entries: [] }],
+          },
+        ],
+      },
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    const tabs = wrapper.findAll('[data-testid="scope-tab"]')
+    expect(tabs).toHaveLength(4)
+
+    await tabs[3]?.trigger('click')
+
+    expect(wrapper.text()).toContain('WSL: Debian')
+    expect(wrapper.text()).toContain('SHELL')
+    expect(wrapper.text()).not.toContain('EDITOR')
+  })
+
+  it('shows WSL distro source and keeps WSL warnings visible', async () => {
+    installFetch({
+      '/api/env': {
+        ...snapshot,
+        warnings: ['读取 WSL Debian 环境变量失败'],
+        scopes: [
+          ...snapshot.scopes,
+          {
+            scope: 'wsl',
+            source: 'wsl',
+            distro: 'Ubuntu-24.04',
+            warnings: [],
+            variables: [{ name: 'EDITOR', value: 'vim', is_secret: false, entries: [] }],
+          },
+        ],
+      },
+    })
+
+    const wrapper = mountView()
+    await flushPromises()
+    await wrapper.findAll('[data-testid="scope-tab"]')[2]?.trigger('click')
+
+    expect(wrapper.text()).toContain('WSL: Ubuntu-24.04')
+    expect(wrapper.text()).toContain('读取 WSL Debian 环境变量失败')
+  })
+
   it('switches to the machine scope', async () => {
     installFetch()
     const wrapper = mountView()

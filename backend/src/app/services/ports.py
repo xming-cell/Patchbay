@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import os
 import sys
+import time
 from datetime import UTC, datetime
 
 from app.core.errors import AppError
@@ -20,6 +21,7 @@ from app.schemas.ports import (
     KillResult,
     PortProtocol,
     PortRow,
+    PortSource,
     PortsSnapshot,
     RiskLevel,
     WslApp,
@@ -46,7 +48,7 @@ class PortsService:
         self._owner_port = owner_port
         self._wsl = wsl
 
-    def snapshot(self) -> PortsSnapshot:
+    def snapshot(self, *, refresh: bool = False) -> PortsSnapshot:
         try:
             rows = self._probe.list_ports()
         except Exception as exc:
@@ -56,13 +58,45 @@ class PortsService:
                 f"读取监听端口失败 ({exc})",
                 status_code=503,
             ) from exc
+        rows = [row.model_copy(update={"source": PortSource.WINDOWS, "distro": ""}) for row in rows]
         wsl_apps = self._wsl_apps(rows)
         graded = [self._grade(row, wsl_apps.get(row.port)) for row in rows]
+        warnings: list[str] = []
+        deadline = time.monotonic() + 3.0
+        if self._wsl is not None:
+            try:
+                distros = self._wsl.list_distros(
+                    force=refresh,
+                    deadline=deadline,
+                )
+            except Exception:
+                distros = []
+                warnings.append("无法读取 WSL 发行版,已继续显示 Windows 行")
+            for distro in distros:
+                try:
+                    wsl_rows = self._wsl.list_ports(
+                        distro,
+                        force=refresh,
+                        deadline=deadline,
+                    )
+                except Exception as exc:
+                    warnings.append(f"读取 WSL {distro} 端口失败: {exc}")
+                    continue
+                for row in wsl_rows:
+                    graded.append(
+                        row.model_copy(
+                            update={
+                                "source": PortSource.WSL,
+                                "distro": distro,
+                            }
+                        )
+                    )
         graded.sort(key=lambda row: (row.port, row.protocol.value, row.address))
         return PortsSnapshot(
             platform=sys.platform,
             generated_at=datetime.now(UTC),
             rows=graded,
+            warnings=warnings,
         )
 
     def kill(self, pid: int, create_time: float) -> KillResult:

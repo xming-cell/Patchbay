@@ -16,6 +16,12 @@ from pydantic import BaseModel, ConfigDict, Field
 class EnvScopeName(StrEnum):
     USER = "user"
     MACHINE = "machine"
+    WSL = "wsl"
+
+
+class EnvSourceName(StrEnum):
+    WINDOWS = "windows"
+    WSL = "wsl"
 
 
 class PathEntry(BaseModel):
@@ -42,6 +48,8 @@ class EnvScope(BaseModel):
     scope: EnvScopeName
     variables: list[EnvVariable]
     warnings: list[str] = Field(default_factory=list)
+    source: EnvSourceName = EnvSourceName.WINDOWS
+    distro: str = ""
 
 
 class EnvSnapshot(BaseModel):
@@ -51,6 +59,7 @@ class EnvSnapshot(BaseModel):
     platform: str
     scopes: list[EnvScope]
     generated_at: datetime
+    warnings: list[str] = Field(default_factory=list)
 
 
 class EnvExport(BaseModel):

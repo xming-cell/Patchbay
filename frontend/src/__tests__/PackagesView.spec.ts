@@ -113,6 +113,34 @@ describe('PackagesView', () => {
     expect(wrapper.text()).toContain('上次刷新')
   })
 
+  it('shows WSL package source and warning without removing Windows rows', async () => {
+    const payload = snapshot()
+    payload.ecosystems.push({
+      ecosystem: 'node',
+      source: 'wsl',
+      distro: 'Ubuntu-24.04',
+      managers: [status('npm')],
+      packages: [
+        {
+          name: 'typescript',
+          version: '5.7.2',
+          manager: 'npm',
+          install_location: '/wsl/typescript',
+          source: 'wsl',
+          distro: 'Ubuntu-24.04',
+        },
+      ],
+    } as (typeof payload.ecosystems)[number])
+    payload.warnings = ['读取 WSL Debian 全局包失败']
+    installFetch([makeResponse(payload)])
+
+    const wrapper = mount(PackagesView)
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('WSL: Ubuntu-24.04')
+    expect(wrapper.text()).toContain('读取 WSL Debian 全局包失败')
+  })
+
   it('filters visible packages by manager and all searchable fields', async () => {
     installFetch([makeResponse(snapshot())])
 

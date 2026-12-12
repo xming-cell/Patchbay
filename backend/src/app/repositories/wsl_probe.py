@@ -17,12 +17,19 @@ import time
 from collections.abc import Callable
 from typing import Protocol
 
-from app.schemas.ports import WslApp
+from app.schemas.ports import (
+    AddressFamily,
+    PortProtocol,
+    PortRow,
+    PortSource,
+    WslApp,
+)
 
-LIST_TIMEOUT = 1.5
+LIST_TIMEOUT = 3.0
 CACHE_TTL = 30.0
 
 SS_SCRIPT = "ss -ltnp 2>/dev/null"
+UDP_SS_SCRIPT = "ss -lunp 2>/dev/null"
 PID_FIELD = re.compile(r"pid=(\d+)")
 
 INTERPRETERS = frozenset(
@@ -50,6 +57,31 @@ class WslProbe(Protocol):
 
     def kill(self, distro: str, pid: int) -> bool: ...
 
+    def list_distros(
+        self,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[str]: ...
+
+    def list_ports(
+        self,
+        distro: str,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[PortRow]: ...
+
+    def read_env(
+        self,
+        distro: str,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> dict[str, str]: ...
+
+    def run(self, distro: str, argv: list[str], deadline: float) -> str | None: ...
+
 
 def decode_listing(raw: bytes) -> str:
     """`wsl.exe -l -q` prints UTF-16LE, even on an English Windows."""
@@ -76,6 +108,58 @@ def parse_ss(text: str, wanted: set[int]) -> dict[int, int]:
             continue
         found[port] = int(match.group(1))
     return found
+
+
+def parse_listener_rows(
+    text: str,
+    *,
+    distro: str,
+    protocol: PortProtocol,
+    details: dict[int, WslApp] | None = None,
+) -> list[PortRow]:
+    """Parse fixed `ss` text into one row per WSL listening socket."""
+
+    rows: list[PortRow] = []
+    details = details or {}
+    for line in text.splitlines():
+        parts = line.split()
+        if len(parts) < 4:
+            continue
+        if protocol is PortProtocol.TCP and parts[0] != "LISTEN":
+            continue
+        local = parts[3]
+        port_text = local.rsplit(":", 1)[-1]
+        if not port_text.isdigit():
+            continue
+        port = int(port_text)
+        if port < 1 or port > 65535:
+            continue
+        match = PID_FIELD.search(line)
+        pid = int(match.group(1)) if match is not None else None
+        app = details.get(pid) if pid is not None else None
+        address = local.rsplit(":", 1)[0]
+        if address.startswith("[") and address.endswith("]"):
+            address = address[1:-1]
+        family = AddressFamily.IPV6 if ":" in address else AddressFamily.IPV4
+        if address == "*":
+            address = "::" if family is AddressFamily.IPV6 else "0.0.0.0"
+        rows.append(
+            PortRow(
+                port=port,
+                protocol=protocol,
+                family=family,
+                address=address,
+                pid=pid,
+                process_name=app.name if app is not None else "",
+                cmdline=app.cmdline if app is not None else "",
+                exe=app.exe if app is not None else "",
+                username=app.username if app is not None else "",
+                restricted=pid is None,
+                source=PortSource.WSL,
+                distro=distro,
+            )
+        )
+    return rows
 
 
 def app_name(comm: str, cmdline: str) -> str:
@@ -143,6 +227,112 @@ class WslCliProbe:
         self._timeout = timeout
         self._cache_ttl = cache_ttl
         self._cache: dict[int, tuple[float, WslApp | None]] = {}
+        self._distros_cache: tuple[float, list[str]] | None = None
+        self._ports_cache: dict[str, tuple[float, list[PortRow]]] = {}
+        self._env_cache: dict[str, tuple[float, dict[str, str]]] = {}
+
+    def list_distros(
+        self,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[str]:
+        now = time.monotonic()
+        if not force and self._distros_cache is not None and self._distros_cache[0] > now:
+            return list(self._distros_cache[1])
+        listing = self._call(["-l", "-q"], deadline)
+        if listing is None:
+            raise OSError("WSL 发行版枚举失败")
+        else:
+            distros = [
+                line.strip().strip("\ufeff") for line in listing.splitlines() if line.strip()
+            ]
+        self._distros_cache = (now + self._cache_ttl, distros)
+        return list(distros)
+
+    def run(self, distro: str, argv: list[str], deadline: float) -> str | None:
+        return self._call(["-d", distro, "-e", *argv], deadline)
+
+    def read_env(
+        self,
+        distro: str,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> dict[str, str]:
+        now = time.monotonic()
+        cached = self._env_cache.get(distro)
+        if not force and cached is not None and cached[0] > now:
+            return dict(cached[1])
+        text = self._call(
+            ["-d", distro, "-e", "env", "-0"],
+            deadline or (now + min(self._timeout, 3.0)),
+        )
+        values: dict[str, str] = {}
+        if text is None:
+            raise OSError(f"读取 WSL {distro} 环境变量失败")
+        for item in text.split("\0"):
+            if "=" not in item:
+                continue
+            name, value = item.split("=", 1)
+            if name:
+                values[name] = value
+        self._env_cache[distro] = (now + self._cache_ttl, values)
+        return dict(values)
+
+    def list_ports(
+        self,
+        distro: str,
+        *,
+        force: bool = False,
+        deadline: float | None = None,
+    ) -> list[PortRow]:
+        now = time.monotonic()
+        cached = self._ports_cache.get(distro)
+        if not force and cached is not None and cached[0] > now:
+            return list(cached[1])
+
+        rows: list[PortRow] = []
+        deadline = deadline or (now + min(self._timeout, 3.0))
+        success_count = 0
+        for protocol, script in (
+            (PortProtocol.TCP, SS_SCRIPT),
+            (PortProtocol.UDP, UDP_SS_SCRIPT),
+        ):
+            text = self._call(["-d", distro, "-e", "sh", "-c", script], deadline)
+            if text is None:
+                continue
+            success_count += 1
+            found = parse_ss(text, set(range(1, 65536)))
+            pid_set = set(found.values())
+            details: dict[int, WslApp] = {}
+            if pid_set:
+                detail_text = self._call(
+                    ["-d", distro, "-e", "sh", "-c", details_script(pid_set)],
+                    deadline,
+                )
+                if detail_text is not None:
+                    details = parse_details(detail_text)
+            rows.extend(
+                parse_listener_rows(
+                    text,
+                    distro=distro,
+                    protocol=protocol,
+                    details=details,
+                )
+            )
+        if success_count == 0:
+            raise OSError(f"读取 WSL {distro} 端口失败")
+        unique: dict[tuple[int, PortProtocol, str, int | None], PortRow] = {}
+        for row in rows:
+            key = (row.port, row.protocol, row.address, row.pid)
+            unique[key] = row
+        result = sorted(
+            unique.values(),
+            key=lambda row: (row.port, row.protocol.value, row.address),
+        )
+        self._ports_cache[distro] = (now + self._cache_ttl, result)
+        return list(result)
 
     def snapshot(self, ports: set[int], *, force: bool = False) -> dict[int, WslApp]:
         now = time.monotonic()

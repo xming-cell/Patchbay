@@ -45,6 +45,12 @@ function statusTitle(row: PortRow): string {
 function isSelected(row: PortRow): boolean {
   return props.selected != null && props.selected === row
 }
+
+function sourceLabel(row: PortRow): string {
+  return row.source === 'wsl'
+    ? 'WSL: ' + (row.distro || '未知发行版')
+    : 'Windows'
+}
 </script>
 
 <template>
@@ -87,6 +93,9 @@ function isSelected(row: PortRow): boolean {
                 :aria-label="statusTitle(row)"
               />
               <span class="process-name" :title="processLabel(row)">{{ processLabel(row) }}</span>
+              <span class="source-badge" data-testid="port-source-badge">
+                {{ sourceLabel(row) }}
+              </span>
               <span
                 v-if="row.restricted"
                 class="restricted-badge"
@@ -161,6 +170,15 @@ function isSelected(row: PortRow): boolean {
 
 .ports-table tbody tr.selected:hover {
   background: var(--accent-bg);
+}
+
+.source-badge {
+  flex: 0 0 auto;
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-sm);
+  padding: 0 var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
 }
 
 .ports-table th:nth-child(1),

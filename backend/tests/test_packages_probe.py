@@ -10,7 +10,7 @@ from pathlib import Path
 import pytest
 
 from app.repositories import package_probe
-from app.repositories.package_probe import PackageProbe
+from app.repositories.package_probe import PackageProbe, WslPackageProbe
 from app.schemas.packages import PackageManager, PackageManagerState
 
 
@@ -156,6 +156,38 @@ def test_uv_tool_list_parses_tool_version_and_environment(
     assert result.packages[0].name == "ruff"
     assert result.packages[0].version == "0.12.3"
     assert result.packages[0].install_location == "/home/user/tools/ruff"
+
+
+class FakeWslRunner:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, list[str], float]] = []
+
+    def list_distros(self, *, force: bool = False) -> list[str]:
+        return ["Ubuntu-24.04"]
+
+    def run(self, distro: str, argv: list[str], deadline: float) -> str | None:
+        self.calls.append((distro, list(argv), deadline))
+        if argv[:2] == ["npm", "root"]:
+            return "/home/dev/.npm-global\n"
+        if argv[:2] == ["npm", "ls"]:
+            return json.dumps(
+                {"dependencies": {"typescript": {"version": "5.7.2", "path": "/npm/typescript"}}}
+            )
+        return None
+
+
+def test_wsl_npm_probe_uses_fixed_argv_and_marks_source() -> None:
+    runner = FakeWslRunner()
+    probe = WslPackageProbe(runner)
+
+    result = probe.probe("Ubuntu-24.04", PackageManager.NPM, 10**10)
+
+    assert result.state is PackageManagerState.AVAILABLE
+    assert [(row.name, row.source, row.distro) for row in result.packages] == [
+        ("typescript", "wsl", "Ubuntu-24.04")
+    ]
+    assert runner.calls[0][1] == ["npm", "root", "--global"]
+    assert runner.calls[1][1] == ["npm", "ls", "--global", "--depth=0", "--json"]
 
 
 def test_winget_output_yields_installed_name_and_version(

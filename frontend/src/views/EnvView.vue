@@ -6,7 +6,7 @@ import {
   fetchEnvSnapshot,
   openEnvEditor,
   revealEnvVariable,
-  type EnvScopeName,
+  type EnvScope,
   type EnvSnapshot,
 } from '../api/env'
 import { ApiError } from '../api/client'
@@ -16,10 +16,11 @@ import TutorialDialog from '../components/env/TutorialDialog.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import PageState from '../components/ui/PageState.vue'
 
+
 const snapshot = ref<EnvSnapshot | null>(null)
 const loading = ref(false)
 const error = ref('')
-const activeScope = ref<EnvScopeName>('user')
+const activeScope = ref('user')
 const search = ref('')
 const revealed = ref<Record<string, string>>({})
 const copiedName = ref<string | null>(null)
@@ -30,11 +31,18 @@ const editorMessage = ref('')
 const tokenReady = ref(getLocalToken() !== null)
 const tokenInput = ref('')
 
+function scopeKey(scope: EnvScope): string {
+  if (scope.source === 'wsl') {
+    return 'wsl:' + (scope.distro || 'unknown') + ':' + scope.scope
+  }
+  return scope.scope
+}
+
 const currentScope = computed(() => {
   if (snapshot.value === null) {
     return null
   }
-  return snapshot.value.scopes.find((scope) => scope.scope === activeScope.value) ?? null
+  return snapshot.value.scopes.find((scope) => scopeKey(scope) === activeScope.value) ?? null
 })
 
 function messageOf(cause: unknown): string {
@@ -44,14 +52,14 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : '请求失败'
 }
 
-async function load(): Promise<void> {
+async function load(refresh = false): Promise<void> {
   loading.value = true
   error.value = ''
   try {
-    snapshot.value = await fetchEnvSnapshot()
+    snapshot.value = await fetchEnvSnapshot(refresh)
     const first = snapshot.value.scopes[0]
     if (first) {
-      activeScope.value = first.scope
+      activeScope.value = scopeKey(first)
     }
   } catch (cause) {
     error.value = messageOf(cause)
@@ -76,7 +84,13 @@ async function toggleReveal(name: string): Promise<void> {
     return
   }
   try {
-    const variable = await revealEnvVariable(activeScope.value, name)
+    const scope = currentScope.value
+    const variable = await revealEnvVariable(
+      scope?.scope ?? 'user',
+      name,
+      scope?.source,
+      scope?.distro,
+    )
     revealed.value = { ...revealed.value, [key]: variable.value }
   } catch (cause) {
     error.value = messageOf(cause)
@@ -165,6 +179,16 @@ onMounted(() => {
       </template>
     </PageHeader>
 
+    <p
+      v-for="warning in snapshot?.warnings ?? []"
+      :key="warning"
+      class="source-warning"
+      role="status"
+      data-testid="env-source-warning"
+    >
+      {{ warning }}
+    </p>
+
     <section v-if="!tokenReady" class="auth" data-testid="auth-panel">
       <p>本地 API 需要 <code>runtime.json</code> 里的访问令牌；粘贴后只保存在内存。</p>
       <div class="auth-row">
@@ -193,7 +217,7 @@ onMounted(() => {
       test-id="env-error"
     >
       <template #action>
-        <button type="button" :disabled="loading" @click="load">重试</button>
+        <button type="button" :disabled="loading" @click="load(false)">重试</button>
       </template>
     </PageState>
     <p v-if="editorMessage" class="hint" data-testid="editor-message">{{ editorMessage }}</p>
@@ -212,15 +236,21 @@ onMounted(() => {
           <div class="tabs" role="tablist" aria-label="环境变量范围">
             <button
               v-for="scope in snapshot.scopes"
-              :key="scope.scope"
+              :key="scopeKey(scope)"
               type="button"
               role="tab"
               data-testid="scope-tab"
-              :aria-selected="activeScope === scope.scope"
-              :class="{ active: activeScope === scope.scope }"
-              @click="activeScope = scope.scope"
+              :aria-selected="activeScope === scopeKey(scope)"
+              :class="{ active: activeScope === scopeKey(scope) }"
+              @click="activeScope = scopeKey(scope)"
             >
-              {{ scope.scope === 'user' ? '用户变量' : '系统变量' }}
+              {{
+                scope.source === 'wsl'
+                  ? 'WSL: ' + (scope.distro || '未知发行版')
+                  : scope.scope === 'user'
+                    ? '用户变量'
+                    : '系统变量'
+              }}
               （{{ scope.variables.length }}）
             </button>
           </div>
@@ -240,6 +270,7 @@ onMounted(() => {
         <EnvScopePanel
           v-if="currentScope"
           :scope="currentScope"
+          :scope-key="activeScope"
           :search="search"
           :revealed="revealed"
           :copied-name="copiedName"

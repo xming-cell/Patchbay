@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 28 张卡、547 行。
+> 覆盖 29 张卡、579 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -61,6 +61,7 @@
 | backend/src/app/api/chat.py | 010 | 改 | 透传 `history_id`，归档前检查活动会话 |  |
 | backend/src/app/api/doctor.py | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |  |
 | backend/src/app/api/env.py | 005 | 新建 | `GET /api/env`、`GET /api/env/variable`、`GET /api/env/export`、`POST /api/env/open-editor` |  |
+| backend/src/app/api/env.py | 024 | 修改 | 合并 Windows 与 WSL 环境变量并支持 WSL 密钥揭示 | `get_env_service()` |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |  |
 | backend/src/app/api/history.py | 010 | 新建 | `/api/history` 列表、详情、归档、取消归档；Bearer 校验 |  |
 | backend/src/app/api/packages.py | 018 | 新建 | 鉴权后的 `/api/packages` GET、全量刷新与单管理器重试 | `read_packages()` |
@@ -102,9 +103,11 @@
 | backend/src/app/main.py | 017e | 修改 | 应用 lifespan 开始前拒绝不支持平台 | `lifespan()` |
 | backend/src/app/main.py | 018 | 修改 | packages service 生命周期与 router 注册 | `lifespan()` / router includes |
 | backend/src/app/main.py | 019 | 修改 | 挂载 tool-config 路由 | `include_router` 块（约 124-134 行） |
+| backend/src/app/main.py | 024 | 修改 | Windows 生命周期注册 WSL 包探针 | `lifespan()` |
 | backend/src/app/repositories/config_store.py | 004 | 新建 | `config.json` 原子读写，损坏给 `config_corrupt` |  |
 | backend/src/app/repositories/history.py | 010 | 新建 | SQLite 建表/迁移/备份/损坏检测；conversation 与 message 的读写 |  |
 | backend/src/app/repositories/package_probe.py | 018 | 新建 | 固定 argv 探测九种管理器并解析结果 | `PackageProbe.probe()` / manager parsers |
+| backend/src/app/repositories/package_probe.py | 024 | 修改 | 固定 argv 的 WSL 包管理器探针与缓存 | `WslPackageProbe` |
 | backend/src/app/repositories/port_probe.py | 016 | 新建 | psutil 的 OS 边界：抓监听 socket，逐 pid 读进程名与命令行，失败标受限 |  |
 | backend/src/app/repositories/port_probe.py | 017 | 修改 | 采集 exe / 用户 / 父进程 / 启动时间 / 连接数 / 是否 Patchbay 进程 |  |
 | backend/src/app/repositories/process_control.py | 017 | 新建 | 结束进程的 OS 边界：terminate → 2s → kill |  |
@@ -112,6 +115,7 @@
 | backend/src/app/repositories/secrets.py | 017e | 修改 | 删除注释中的 macOS 支持暗示 | 模块文档 |
 | backend/src/app/repositories/tool_config_probe.py | 019 | 新建 | 只读探测：JSON 文件读取、CC Switch provider 计数 | `read_json_file()` / `count_providers()` |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |  |
+| backend/src/app/repositories/wsl_probe.py | 024 | 修改 | 发行版缓存、端口/环境变量读取与固定执行器 | `WslCliProbe` |
 | backend/src/app/repositories/wsl_probe.py（待建） | 017d | 新建 | 调 wsl.exe 枚举发行版、解析 ss、在 WSL 内 kill | `WslCliProbe.snapshot()` / `kill()` |
 | backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |  |
 | backend/src/app/schemas/chat.py | 008 | 修改 | 新增 `turn_end`、`idle` 状态与请求/响应模型 |  |
@@ -119,11 +123,14 @@
 | backend/src/app/schemas/chat.py | 010 | 改 | `ChatSessionInfo`/open 请求增加 `history_id`，恢复错误码扩展 |  |
 | backend/src/app/schemas/chat.py | 014 | 修改 | 新增 ThinkingDelta 事件并进 ChatEvent 联合 |  |
 | backend/src/app/schemas/env.py | 005 | 新建 | EnvScope / EnvVariable / PathEntry / 导出 / open-editor 的 Pydantic 模型 |  |
+| backend/src/app/schemas/env.py | 024 | 修改 | Env scope 增加 source/distro 与 warnings | `EnvScope` / `EnvSnapshot` |
 | backend/src/app/schemas/history.py | 010 | 新建 | 历史列表/详情/消息/归档响应的 Pydantic 模型 |  |
 | backend/src/app/schemas/packages.py | 018 | 新建 | 包生态、管理器状态、包行与快照的 wire models | `PackageRow` / `PackagesSnapshot` |
+| backend/src/app/schemas/packages.py | 024 | 修改 | 包行与生态快照增加 source/distro/warnings | `PackageRow` / `PackageEcosystemSnapshot` |
 | backend/src/app/schemas/ports.py | 016 | 新建 | `PortRow` / `PortsSnapshot` 的 Pydantic 模型与协议、地址族枚举 |  |
 | backend/src/app/schemas/ports.py | 017 | 修改 | PortRow 增详情与风险字段；新增 KillRequest / KillResult |  |
 | backend/src/app/schemas/ports.py | 017d | 修改 | 新字段与 WSL 请求/结果模型 | `PortRow`、新增 `WslApp`/`WslKillRequest`/`WslKillResult` |
+| backend/src/app/schemas/ports.py | 024 | 修改 | Port 行增加 source/distro/warnings | `PortRow` / `PortsSnapshot` |
 | backend/src/app/schemas/profile.py | 004 | 新建 | Profile / ModelMap / Effort / 导入预览 / Doctor 报告的 Pydantic 模型 |  |
 | backend/src/app/schemas/tool_config.py | 019 | 新建 | 只读工具配置快照的 wire 模型与枚举 | `ToolConfigSource` / `ToolConfigSnapshot` |
 | backend/src/app/schemas/workspace.py | 009 | 新建 | 目录、父级、快捷入口的响应模型 |  |
@@ -142,13 +149,16 @@
 | backend/src/app/services/chat_process.py | 017e | 修改 | 将 `/proc` 回退描述为通用 POSIX 回退 | `_ps_children()` |
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |  |
 | backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |  |
+| backend/src/app/services/env_vars.py | 024 | 修改 | 合并 Windows 与逐发行版 WSL 环境变量 | `EnvVarsService.snapshot()` |
 | backend/src/app/services/history.py | 010 | 新建 | 历史业务规则：快照、归档、状态迁移、只读降级、回放数据组装 |  |
 | backend/src/app/services/packages.py | 018 | 新建 | 并发采集、局部降级、排序与 60s 缓存 | `PackagesService.snapshot()` |
+| backend/src/app/services/packages.py | 024 | 修改 | 合并 Windows 与逐发行版包快照并隔离失败 | `PackagesService._add_wsl()` |
 | backend/src/app/services/port_risk.py | 017 | 新建 | 风险三档判定：身份、系统目录、服务宿主、端口提示表 |  |
 | backend/src/app/services/port_risk.py | 017d | 修改 | restricted 降 caution；新增 WSL 内层进程判定 | `evaluate()`、新增 `evaluate_wsl()` |
 | backend/src/app/services/ports.py | 016 | 新建 | 排序、过滤非法端口、探针失败的 503 归一 |  |
 | backend/src/app/services/ports.py | 017 | 修改 | 列表逐行定档；结束前按 pid + create_time 复核再执行 |  |
 | backend/src/app/services/ports.py | 017d | 修改 | 自身端口标记、relay 映射、受限可结束、WSL 结束 | `snapshot()`、`kill()`、新增 `kill_wsl()` |
+| backend/src/app/services/ports.py | 024 | 修改 | 合并 Windows 与逐发行版监听端口 | `PortsService.snapshot()` |
 | backend/src/app/services/registry.py | 004 | 新建 | Profile CRUD、默认唯一、按 `source_id` 去重、删除级联清 secret |  |
 | backend/src/app/services/resolver.py | 004 | 新建 | Profile → 子进程 env（清继承变量、单 header、模型/强度映射、私有 config dir） |  |
 | backend/src/app/services/resolver.py | 007 | 修改 | 继承环境改为白名单 |  |
@@ -181,6 +191,7 @@
 | backend/tests/test_dev_exit.py（待建） | 017d | 新建 | dev watcher 只发一次组信号、打包不触发 | — |
 | backend/tests/test_doctor.py | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |  |
 | backend/tests/test_env_api.py | 005 | 新建 | 真实路由的鉴权、响应形状、错误体、依赖注入假 source |  |
+| backend/tests/test_env_api.py | 024 | 修改 | WSL scope、密钥遮罩与失败降级测试 | 新增 env API 用例 |
 | backend/tests/test_env_vars.py | 005 | 新建 | 假 env source 测打码 / PATH / 导出 / reveal / open-editor 回退 |  |
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |  |
 | backend/tests/test_history_api.py | 010 | 新建 | 列表过滤、详情、404、401、归档 409 |  |
@@ -189,7 +200,9 @@
 | backend/tests/test_launcher.py | 011 | 新建 | 端口选择、单实例锁、浏览器等待、显式端口失败 |  |
 | backend/tests/test_local_auth.py | 004 | 新建 | 无/错 token 返回 401、`runtime.json` 缺失与损坏、端口避让 |  |
 | backend/tests/test_packages_api.py | 018 | 新建 | 覆盖响应结构、鉴权、缓存、截止时间、强制刷新与单管理器重试 | endpoint behavior |
+| backend/tests/test_packages_api.py | 024 | 修改 | 包来源分组、同名保留与失败测试 | 新增 package API 用例 |
 | backend/tests/test_packages_probe.py | 018 | 新建 | 覆盖九类管理器解析、缺失、超时、固定 argv 与局部错误 | probe behavior |
+| backend/tests/test_packages_probe.py | 024 | 修改 | WSL npm 固定 argv 与来源标记测试 | `test_wsl_npm_probe_uses_fixed_argv_and_marks_source` |
 | backend/tests/test_paths.py | 017c | 新建 | 原子写、不可写报错、回落三情形 | `test_write_text_atomic_*` / `test_choose_windows_root_*`（7 例） |
 | backend/tests/test_platform_support.py | 017e | 新建 | 覆盖支持平台与拒绝平台及 lifespan 拒绝 | 平台校验用例 |
 | backend/tests/test_port_risk.py | 017 | 新建 | 判定表逐条用例 |  |
@@ -197,6 +210,7 @@
 | backend/tests/test_ports_api.py | 016 | 新建 | 假探针覆盖排序、受限行、空列表、探针失败 503、未授权 401 |  |
 | backend/tests/test_ports_api.py | 017 | 修改 | 新字段、kill 的 403 / 409 / 200 / 幂等 / 401 |  |
 | backend/tests/test_ports_api.py | 017d | 修改 | 受限可结束、自身 403、WSL 结束契约 | kill 相关用例、新增 wsl 用例 |
+| backend/tests/test_ports_api.py | 024 | 修改 | 多发行版端口与失败降级测试 | 新增 ports API 用例 |
 | backend/tests/test_ports_probe.py | 016 | 新建 | 真实 socket 集成：TCP listen / UDP bind 能被探针看到，pid 正确 |  |
 | backend/tests/test_ports_probe.py | 017 | 修改 | 真实子进程监听 → 详情字段 → 结束 → 端口消失 |  |
 | backend/tests/test_ports_probe.py | 017c | 修改 | 用户名断言用 bare_user 归一 | `test_row_carries_the_fields_the_drawer_shows` |
@@ -212,6 +226,7 @@
 | backend/tests/test_tool_config_probe.py | 019 | 新建 | 探针单测：缺失/坏 JSON/超大/CC Switch | 各 `test_*` 函数 |
 | backend/tests/test_workspaces_api.py | 009 | 新建 | 工作区 API 的正常、非法、权限与 token 用例 |  |
 | backend/tests/test_workspaces_api.py | 023 | 修改 | 覆盖 include_files 的文件/目录/排序与默认隐藏 |  |
+| backend/tests/test_wsl_probe.py | 024 | 修改 | 发行版缓存、端口来源与受限行测试 | 新增 WSL probe 用例 |
 | backend/tests/test_wsl_probe.py（待建） | 017d | 新建 | 假 runner 解析/缓存/未识别/超时 | — |
 | backend/uv.lock | 001 | 新建 | 依赖锁文件 |  |
 | backend/uv.lock | 004 | 修改 | 锁 SDK 版本与自带 binary |  |
@@ -255,6 +270,7 @@
 | docs/plan/file-map.md | 021 | 修改 | 由 `scripts/map.py` 更新任务卡地图 | 自动生成 |
 | docs/plan/file-map.md | 022 | 修改 | 收卡时由脚本重建任务卡地图 | 自动生成 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |  |
+| docs/plan/file-map.md | 024 | 修改 | 重建任务文件地图 | map.py 自动生成 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |  |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |  |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |  |
@@ -272,6 +288,7 @@
 | docs/spikes/chat-runtime.md | 002 | 新建 | 六项 CLI 实验 + §8 v7 SDK 常驻/配置保护契约 |  |
 | docs/spikes/chat-runtime.md | 003 | 修改 | 追加 §9 SDK 常驻/保护/进程树实测 |  |
 | docs/superpowers/plans/2026-12-09-core-flow.md | 020 | 新建 | 本卡分步实现计划 | Tasks 1–2 |
+| docs/superpowers/plans/2026-12-12-wsl-data-source.md | 024 | 新建 | 保存 024 执行计划与任务切分 | 任务拆分与验收 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |  |
 | frontend/index.html | 006 | 修改 | 中文 lang + Patchbay title |  |
 | frontend/package.json | 001 | 新建 | 前端依赖与脚本（type-check / lint / vitest） |  |
@@ -304,6 +321,7 @@
 | frontend/src/__tests__/ConfigView.spec.ts | 022 | 修改 | 验证星标、来源摘要、鉴权、导入、删除和脏边界 | `ConfigView` describe |
 | frontend/src/__tests__/ConfigView.spec.ts | 023 | 修改 | 标签切换、无鉴权隐藏、无鉴权保存不带 secret |  |
 | frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |  |
+| frontend/src/__tests__/EnvView.spec.ts | 024 | 修改 | WSL scope 与 warning 页面测试 | 新增 EnvView 用例 |
 | frontend/src/__tests__/FilePicker.spec.ts | 023 | 新建 | 列表、过滤、下钻、相对路径、根目录上级禁用 |  |
 | frontend/src/__tests__/HistoryStore.spec.ts | 010 | 新建 | 筛选、归档幂等、恢复失败状态 |  |
 | frontend/src/__tests__/HistoryView.spec.ts | 010 | 新建 | 列表/空态/归档/只读降级/继续跳转 |  |
@@ -313,10 +331,12 @@
 | frontend/src/__tests__/NavRail.spec.ts | 017d | 修改 | 退出按钮与确认调用 | 新增用例 |
 | frontend/src/__tests__/OnboardingWizard.spec.ts | 015 | 新建 | 向导四分支：手动新建校验、CC Switch 导入补 key、Doctor 只展示、无候选回退 |  |
 | frontend/src/__tests__/PackagesView.spec.ts | 018 | 新建 | 覆盖筛选、搜索、复制、状态、全页刷新与单管理器重试 | page behavior |
+| frontend/src/__tests__/PackagesView.spec.ts | 024 | 修改 | WSL 包 badge 与 warning 页面测试 | 新增 PackagesView 用例 |
 | frontend/src/__tests__/PortsView.spec.ts | 016 | 新建 | 列表渲染、筛选、空态、错误、刷新防重入 |  |
 | frontend/src/__tests__/PortsView.spec.ts | 016b | 修改 | 断言状态点与完整 title，替换受限徽章用例 |  |
 | frontend/src/__tests__/PortsView.spec.ts | 017 | 修改 | 抽屉 / 确认 / 结束 / 失败用例 |  |
 | frontend/src/__tests__/PortsView.spec.ts | 017d | 修改 | 受限黄点/徽标、自身/WSL 流程 | 状态点与 kill 用例 |
+| frontend/src/__tests__/PortsView.spec.ts | 024 | 修改 | WSL port badge 与 warning 页面测试 | 新增 PortsView 用例 |
 | frontend/src/__tests__/SettingsDrawer.spec.ts | 011 | 新建 | 版本/退出按钮的打包态与开发态测试 |  |
 | frontend/src/__tests__/SettingsDrawer.spec.ts | 017d | 修改 | 退出按钮断言移除 | 第二/三例 |
 | frontend/src/__tests__/StyleGuideView.spec.ts | 006 | 新建 | tokens、圆角与组件展示 |  |
@@ -333,11 +353,14 @@
 | frontend/src/api/client.ts | 001 | 新建 | 统一请求封装与 `ApiError` 归一 |  |
 | frontend/src/api/client.ts | 017c | 修改 | 401 时清 token 并标记未授权 | `requestJson` 的 `!response.ok` 分支 |
 | frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |  |
+| frontend/src/api/env.ts | 024 | 修改 | 增加 Env source/distro/warnings 与 WSL reveal 查询 | `EnvScope` / `revealEnvVariable()` |
 | frontend/src/api/history.ts | 010 | 新建 | 历史列表/详情/归档/取消归档的 fetch 封装 |  |
 | frontend/src/api/packages.ts | 018 | 新建 | 包快照类型与 API 调用 / 错误归一，支持单管理器重试 | `fetchPackages()` |
+| frontend/src/api/packages.ts | 024 | 修改 | 增加包 source/distro/warnings 类型 | package snapshot 类型 |
 | frontend/src/api/ports.ts | 016 | 新建 | `/api/ports` 的类型与调用，错误归一为 ApiError |  |
 | frontend/src/api/ports.ts | 017 | 修改 | 类型扩展 + killPortProcess |  |
 | frontend/src/api/ports.ts | 017d | 修改 | WSL 类型与 `killWslProcess` | `PortRow`、`killWslProcess` |
+| frontend/src/api/ports.ts | 024 | 修改 | 增加 Port source/distro/warnings 类型 | `PortRow` / `PortsSnapshot` |
 | frontend/src/api/profiles.ts | 004 | 新建 | Profile / 导入 / Doctor 的请求与类型，错误转 `ApiError` |  |
 | frontend/src/api/profiles.ts | 009 | 修改 | 导出 authHeaders，供 chat API 复用 |  |
 | frontend/src/api/profiles.ts | 011 | 修改 | 启动时抓取 fragment token 的导出函数 |  |
@@ -367,6 +390,7 @@
 | frontend/src/components/config/ProfileForm.vue | 022 | 修改 | 移除表内默认入口并向父组件报告脏状态 | `emit('dirty')` / `watch(form)` |
 | frontend/src/components/env/EnvScopePanel.vue | 005 | 新建 | 单个 scope 的表格、warnings 与空态 |  |
 | frontend/src/components/env/EnvScopePanel.vue | 006 | 修改 | visually-hidden 的 1px 改用 --bw |  |
+| frontend/src/components/env/EnvScopePanel.vue | 024 | 修改 | 显示 WSL 发行版来源 | `scopeLabel()` |
 | frontend/src/components/env/EnvVarRow.vue | 005 | 新建 | 一行变量：打码、显示 / 隐藏、复制、PATH chips 与详情 |  |
 | frontend/src/components/env/EnvVarRow.vue | 006 | 修改 | chip 的 999px 改用 --r-pill |  |
 | frontend/src/components/env/TutorialDialog.vue | 005 | 新建 | 非 Windows / 打开失败时的教程弹窗 |  |
@@ -375,6 +399,7 @@
 | frontend/src/components/history/HistoryReplay.vue | 014 | 修改 | 回放复用同一套分组 |  |
 | frontend/src/components/onboarding/OnboardingWizard.vue | 015 | 新建 | 三步向导：选 / 导入配置 → 补 key → 测试连接（只展示结果，不据其放行） |  |
 | frontend/src/components/packages/PackagesTable.vue | 018 | 新建 | 包行表格与复制动作 | table rendering |
+| frontend/src/components/packages/PackagesTable.vue | 024 | 修改 | 显示包来源 badge | `sourceLabel()` |
 | frontend/src/components/ports/KillConfirmDialog.vue | 017 | 新建 | 结束进程二次确认框 |  |
 | frontend/src/components/ports/KillConfirmDialog.vue | 017d | 修改 | WSL/DSH 警告文案 | `<template>` warning |
 | frontend/src/components/ports/KillConfirmDialog.vue | 021 | 修改 | 包装统一危险确认组件并保留进程事实信息 | `Dialog` 替换为 `DangerConfirmDialog` |
@@ -384,6 +409,7 @@
 | frontend/src/components/ports/PortsTable.vue | 016b | 修改 | 固定六列宽度、行首状态点、进程名独立省略、命令行 title |  |
 | frontend/src/components/ports/PortsTable.vue | 017 | 修改 | 行可选中、三态状态点、选中高亮 |  |
 | frontend/src/components/ports/PortsTable.vue | 017d | 修改 | 受限徽标、WSL 进程列 | `<td class="process">` |
+| frontend/src/components/ports/PortsTable.vue | 024 | 修改 | 显示端口来源 badge | `sourceLabel()` |
 | frontend/src/components/settings/SettingsDrawer.vue | 006 | 新建 | 偏好设置占位抽屉 |  |
 | frontend/src/components/settings/SettingsDrawer.vue | 011 | 修改 | 显示版本号与「退出 Patchbay」 |  |
 | frontend/src/components/settings/SettingsDrawer.vue | 017d | 修改 | 删退出按钮 | packaged 区块 |
@@ -457,15 +483,18 @@
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |  |
 | frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |  |
 | frontend/src/views/EnvView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误状态 | `<PageHeader>` / `<PageState>` |
+| frontend/src/views/EnvView.vue | 024 | 修改 | 展示 WSL scope 与 warning | Env snapshot 渲染 |
 | frontend/src/views/HistoryView.vue | 010 | 新建 | `/history` 页面：列表 + 只读回放 + 归档切换 |  |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |  |
 | frontend/src/views/PackagesView.vue | 018 | 新建 | 分类、管理器筛选、搜索、刷新、局部错误与单管理器重试 | `load()` / retry |
 | frontend/src/views/PackagesView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误/空态状态 | `<PageHeader>` / `<PageState>` |
+| frontend/src/views/PackagesView.vue | 024 | 修改 | 合并生态来源并展示 warning | `visibleRows` / warning |
 | frontend/src/views/PortsView.vue | 016 | 新建 | 页头、刷新、搜索与协议筛选、加载/空/错误/无匹配态 |  |
 | frontend/src/views/PortsView.vue | 016b | 修改 | 去掉 72rem 宽度上限，页面撑满内容区 |  |
 | frontend/src/views/PortsView.vue | 017 | 修改 | 行选中、抽屉、确认框、结束提示与刷新 |  |
 | frontend/src/views/PortsView.vue | 017d | 修改 | 自身退出、WSL 结束分流与提示 | `requestKill()`、`confirmKill()` |
 | frontend/src/views/PortsView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误/空态状态 | `<PageHeader>` / `<PageState>` |
+| frontend/src/views/PortsView.vue | 024 | 修改 | 展示 WSL 来源与 warning | ports snapshot 渲染 |
 | frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |  |
 | frontend/src/views/ToolConfigView.vue | 019 | 新建 | 页面：页头 / 工具切换 / 骨架 / 错误 / 空态 | `load()` / `activeTool` |
 | frontend/src/views/ToolConfigView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误/空态状态 | `<PageHeader>` / `<PageState>` |
@@ -529,6 +558,8 @@
 | specs/022-config-drawer/spec.md | 022 | 新建 | 本卡目标、验收、范围与完整验收记录 | 全文件 |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |  |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |  |
+| specs/024-wsl-data-source/log.md | 024 | 修改 | 校正实际文件与消耗 | 本卡文件地图 |
+| specs/024-wsl-data-source/spec.md | 024 | 修改 | 勾选 DoD并记录验收 | 本卡需求与验收 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |  |
 | specs/CURRENT | 004 | 修改 | 指向 004 |  |
 | specs/CURRENT | 005 | 修改 | 指向 005 |  |
@@ -552,5 +583,6 @@
 | specs/CURRENT | 021 | 修改 | 指向当前任务卡 021 | 单行 |
 | specs/CURRENT | 022 | 修改 | 指向当前任务卡 022 | 单行 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |  |
+| specs/CURRENT | 024 | 修改 | 当前卡切换到 024 | 单行目录名 |
 | specs/_template/log.md | 017b | 改 | 文件表加「关键位置」列 | 表头 7-9 行 |
 | specs/_template/spec.md | 017b | 改 | 加「实现要点」小节 | 全文 39 行 |

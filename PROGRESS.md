@@ -4,13 +4,12 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 022 配置抽屉重设计完成（2026-12-12）：抽屉按 720 / 640 / 全宽主从两栏重做；星标唯一设默认、详情与编辑互斥、脏关闭与删除确认、CC Switch 导入和空态已接线。全量验收通过（backend 400 passed, 1 skipped；frontend 24 文件 126 passed）。
+- 024 WSL 数据源完成（2026-12-12）：`/ports`、`/env`、`/packages` 已按 Windows / WSL:发行版 分组；WSL 缺失或单发行版失败降级，不影响 Windows 快照。全量验收通过（backend 409 passed, 1 skipped；frontend 24 文件 130 passed）。
 - 最后更新：2026-12-12
 
 ## 未决问题
+- Windows 实机未验 `wsl.exe -d/-e` 与 PyInstaller 打包；联网环境仍需实机确认。
 - 连通检测 + Doctor `protection` 恒 fail（015 拍板复用时确认）仍未修，另开卡。
-- WSL 数据源（ADR-031）排 024；Windows 实机 PyInstaller 打包仍未验，随下次打包确认。
-- 010 只做归档不做删除；单条删除 / 清空留后续卡。
 
 ## 下一步
-- 提交 022；提交后按当前分支与 `plan2.md` 顺序继续下一张卡。
+- 提交 024；提交后按 `plan2.md` 顺序继续后续卡。

@@ -7,6 +7,7 @@ web shell can poll it before it has read the token.
 
 import asyncio
 import os
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager, suppress
 
@@ -37,6 +38,7 @@ from app.core.local_auth import (
 from app.core.paths import resolve_app_paths
 from app.core.platform_support import ensure_supported_platform
 from app.core.version import __version__
+from app.repositories.package_probe import WslPackageProbe
 from app.services.chat import ChatService
 from app.services.history import HistoryService
 from app.services.packages import PackagesService
@@ -80,7 +82,8 @@ async def lifespan(_app: FastAPI) -> AsyncIterator[None]:
     _app.state.history_service = history
     _app.state.chat_service = chat
     _app.state.workspace_browser = WorkspaceBrowser()
-    packages = PackagesService()
+    wsl_packages = WslPackageProbe() if sys.platform == "win32" else None
+    packages = PackagesService(wsl=wsl_packages)
     _app.state.packages_service = packages
     chat.start_reaper()
     try:

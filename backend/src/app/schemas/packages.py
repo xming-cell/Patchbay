@@ -34,6 +34,11 @@ class PackageManagerState(StrEnum):
     ERROR = "error"
 
 
+class PackageSourceName(StrEnum):
+    WINDOWS = "windows"
+    WSL = "wsl"
+
+
 class PackageRow(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -41,6 +46,8 @@ class PackageRow(BaseModel):
     version: str
     manager: PackageManager
     install_location: str
+    source: PackageSourceName = PackageSourceName.WINDOWS
+    distro: str = ""
 
 
 class PackageManagerStatus(BaseModel):
@@ -57,6 +64,8 @@ class PackageEcosystemSnapshot(BaseModel):
     ecosystem: PackageEcosystem
     packages: list[PackageRow] = Field(default_factory=list)
     managers: list[PackageManagerStatus] = Field(default_factory=list)
+    source: PackageSourceName = PackageSourceName.WINDOWS
+    distro: str = ""
 
 
 class PackagesSnapshot(BaseModel):
@@ -65,3 +74,4 @@ class PackagesSnapshot(BaseModel):
     generated_at: datetime
     cached: bool
     ecosystems: list[PackageEcosystemSnapshot] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)

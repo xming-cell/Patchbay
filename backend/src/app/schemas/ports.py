@@ -18,6 +18,11 @@ class AddressFamily(StrEnum):
     IPV6 = "ipv6"
 
 
+class PortSource(StrEnum):
+    WINDOWS = "windows"
+    WSL = "wsl"
+
+
 class RiskLevel(StrEnum):
     """Whether the owner process may be stopped (ADR-032: identity, not the port)."""
 
@@ -68,6 +73,8 @@ class PortRow(BaseModel):
     restricted: bool = False
     risk_level: RiskLevel = RiskLevel.CAUTION
     risk_reason: str = ""
+    source: PortSource = PortSource.WINDOWS
+    distro: str = ""
 
 
 class PortsSnapshot(BaseModel):
@@ -77,6 +84,7 @@ class PortsSnapshot(BaseModel):
     platform: str
     generated_at: datetime
     rows: list[PortRow] = Field(default_factory=list)
+    warnings: list[str] = Field(default_factory=list)
 
 
 class KillRequest(BaseModel):
