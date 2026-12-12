@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, reactive, ref, watch } from 'vue'
 
 import {
   type AuthKind,
@@ -30,7 +30,11 @@ const props = withDefaults(
   },
 )
 
-const emit = defineEmits<{ saved: [profile: Profile]; cancel: [] }>()
+const emit = defineEmits<{
+  saved: [profile: Profile]
+  cancel: []
+  dirty: [value: boolean]
+}>()
 
 const store = useProfilesStore()
 
@@ -58,6 +62,15 @@ const form = reactive<EditorForm>({
 
 const errors = reactive({ name: '', base_url: '' })
 const busy = ref(false)
+const initialForm = JSON.stringify(form)
+
+watch(
+  form,
+  () => {
+    emit('dirty', JSON.stringify(form) !== initialForm)
+  },
+  { deep: true },
+)
 
 const heading = computed(() => (props.profile === null ? '新建配置' : '编辑配置'))
 const doctorLabel = computed(() => {
@@ -243,9 +256,6 @@ function testSelf(): void {
     </div>
     <label v-if="needsCredential && profile?.has_secret === true" class="checkbox">
       <input v-model="form.clear_secret" type="checkbox" /> 清除已保存的凭据
-    </label>
-    <label v-if="!forceDefault" class="checkbox">
-      <input v-model="form.is_default" type="checkbox" /> 设为默认
     </label>
     <p v-if="profile !== null" class="hint">
       Doctor：{{ doctorLabel }}

@@ -3,10 +3,21 @@ import Dialog from '../ui/Dialog.vue'
 import ToolLogo from '../shell/ToolLogo.vue'
 import ConfigView from '../../views/ConfigView.vue'
 import { claudeCodeTool } from '../../modules/tools'
+import { ref } from 'vue'
 
-defineEmits<{
+const emit = defineEmits<{
   close: []
 }>()
+
+const configView = ref<{ requestClose: () => void } | null>(null)
+
+function onClose(): void {
+  configView.value?.requestClose()
+}
+
+function onViewClose(): void {
+  emit('close')
+}
 </script>
 
 <template>
@@ -15,14 +26,14 @@ defineEmits<{
     variant="drawer"
     size="config"
     title="配置"
-    @close="$emit('close')"
+    @close="onClose"
   >
     <template #title>
       <ToolLogo :tool="claudeCodeTool" size="md" />
       <span>{{ claudeCodeTool.name }}</span>
       <span class="drawer-sub">配置</span>
     </template>
-    <ConfigView />
+    <ConfigView ref="configView" @close="onViewClose" />
   </Dialog>
 </template>
 

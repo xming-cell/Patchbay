@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 27 张卡、535 行。
+> 覆盖 28 张卡、547 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -40,6 +40,7 @@
 | PROGRESS.md | 019 | 修改 | 收卡时改写成当前一条 | 三个小节 |
 | PROGRESS.md | 020 | 修改 | 收卡时更新为当前状态 | 当前状态 / 下一步 |
 | PROGRESS.md | 021 | 修改 | 收卡时更新为当前状态 | 当前状态 / 下一步 |
+| PROGRESS.md | 022 | 修改 | 收卡时更新为当前状态和下一步 | 三块固定结构 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |  |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |  |
 | README.md | 002 | 修改 | v7 范围与限制 |  |
@@ -252,6 +253,7 @@
 | docs/plan/file-map.md | 019 | 修改 | `scripts/map.py` 重新生成 | 自动生成 |
 | docs/plan/file-map.md | 020 | 修改 | 由 `scripts/map.py` 更新任务卡地图 | 自动生成 |
 | docs/plan/file-map.md | 021 | 修改 | 由 `scripts/map.py` 更新任务卡地图 | 自动生成 |
+| docs/plan/file-map.md | 022 | 修改 | 收卡时由脚本重建任务卡地图 | 自动生成 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |  |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |  |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |  |
@@ -296,8 +298,10 @@
 | frontend/src/__tests__/ComposerBar.spec.ts | 009 | 新建 | 发送键、锁定态与 @ 插入 |  |
 | frontend/src/__tests__/ComposerBar.spec.ts | 023 | 修改 | 新行为：打开选择器并插入 `@src/a.ts `；无工作区时按钮禁用 |  |
 | frontend/src/__tests__/ConfigDrawer.spec.ts | 006 | 新建 | 抽屉打开 / 关闭、2.2 内容 |  |
+| frontend/src/__tests__/ConfigDrawer.spec.ts | 022 | 修改 | 验证抽屉关闭和脏编辑放弃确认 | `asks to discard dirty edits before closing` |
 | frontend/src/__tests__/ConfigView.spec.ts | 004 | 新建 | 列表渲染、token 不回显、导入多选、测试状态 |  |
 | frontend/src/__tests__/ConfigView.spec.ts | 015 | 未改 | 抽组件后 7 例原样跑绿，选择器未动 |  |
+| frontend/src/__tests__/ConfigView.spec.ts | 022 | 修改 | 验证星标、来源摘要、鉴权、导入、删除和脏边界 | `ConfigView` describe |
 | frontend/src/__tests__/ConfigView.spec.ts | 023 | 修改 | 标签切换、无鉴权隐藏、无鉴权保存不带 secret |  |
 | frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |  |
 | frontend/src/__tests__/FilePicker.spec.ts | 023 | 新建 | 列表、过滤、下钻、相对路径、根目录上级禁用 |  |
@@ -358,7 +362,9 @@
 | frontend/src/components/chat/ToolCard.vue | 009 | 新建 | 工具调用折叠 / 展开与结果回填 |  |
 | frontend/src/components/chat/WorkspacePicker.vue | 009 | 新建 | 目录浏览弹窗与最近工作区 |  |
 | frontend/src/components/config/ConfigDrawer.vue | 006 | 新建 | 560px 配置抽屉外壳 |  |
+| frontend/src/components/config/ConfigDrawer.vue | 022 | 修改 | 承载抽屉关闭拦截并把关闭请求交给配置视图 | `onClose()` / `requestClose` |
 | frontend/src/components/config/ProfileForm.vue | 015 | 新建 | 从 ConfigView 抽出的配置表单：字段、校验、提交按钮，抽屉与向导共用 |  |
+| frontend/src/components/config/ProfileForm.vue | 022 | 修改 | 移除表内默认入口并向父组件报告脏状态 | `emit('dirty')` / `watch(form)` |
 | frontend/src/components/env/EnvScopePanel.vue | 005 | 新建 | 单个 scope 的表格、warnings 与空态 |  |
 | frontend/src/components/env/EnvScopePanel.vue | 006 | 修改 | visually-hidden 的 1px 改用 --bw |  |
 | frontend/src/components/env/EnvVarRow.vue | 005 | 新建 | 一行变量：打码、显示 / 隐藏、复制、PATH chips 与详情 |  |
@@ -399,6 +405,7 @@
 | frontend/src/components/ui/DangerConfirmDialog.vue | 021 | 新建 | 危险操作统一居中的确认框和 busy/取消行为 | `DangerConfirmDialog` props / footer 插槽 |
 | frontend/src/components/ui/Dialog.vue | 006 | 新建 | 遮罩 + 右侧抽屉 / 居中 |  |
 | frontend/src/components/ui/Dialog.vue | 017 | 修改 | 新增 size="port" 抽屉宽度 |  |
+| frontend/src/components/ui/Dialog.vue | 022 | 修改 | 接入配置抽屉宽度档位并保留关闭拦截接口 | `.dialog-config` / responsive media |
 | frontend/src/components/ui/Field.vue | 006 | 新建 | label + input + 错误行 |  |
 | frontend/src/components/ui/JsonViewer.vue | 019 | 新建 | 只读 JSON 展示：滚动 / 展开 / 复制 | `props.value` / `visibleText` / `copy()` |
 | frontend/src/components/ui/PageHeader.vue | 021 | 新建 | 四个一级页共用的标题、徽标、说明和动作区 | `PageHeader` props / actions 插槽 |
@@ -430,6 +437,7 @@
 | frontend/src/styles/tokens.css | 006 | 新建 | tokens 唯一来源 + 旧变量兼容别名 |  |
 | frontend/src/styles/tokens.css | 017 | 修改 | 新增 --port-drawer-w |  |
 | frontend/src/styles/tokens.css | 019 | 修改 | 追加 `--row-h` / `--code-max-h` / 状态底色 / 时长 | 文件末尾 `:root` |
+| frontend/src/styles/tokens.css | 022 | 修改 | 增加配置抽屉宽度与主从列表宽度档位 | `:root` token 区 |
 | frontend/src/test/setup.ts | 017c | 新建 | Node 26 下补 localStorage/sessionStorage 垫片 | `createStorage()` |
 | frontend/src/utils/timeline.ts | 014 | 新建 | 按用户消息分段，选出回答与过程项 |  |
 | frontend/src/views/AiView.vue | 006 | 新建 | AI 三栏骨架、空态与禁用输入 |  |
@@ -444,6 +452,7 @@
 | frontend/src/views/ConfigView.vue | 004 | 新建 | `/config` 自测页：列表 / 编辑 / 导入 / 测试 |  |
 | frontend/src/views/ConfigView.vue | 006 | 修改 | 改成配置抽屉内容，按 frontend-plan 2.2 重排 |  |
 | frontend/src/views/ConfigView.vue | 015 | 修改 | 改用 ProfileForm，自身只留列表、导入与测试入口（711 → 496 行） |  |
+| frontend/src/views/ConfigView.vue | 022 | 修改 | 重做主从布局、详情/编辑/导入/空态、星标默认与确认 | `ConfigMode` / `requestClose()` / `profile-row` |
 | frontend/src/views/ConfigView.vue | 023 | 修改 | 凭据 label/占位符随鉴权方式变化，无鉴权隐藏且不提交 secret |  |
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |  |
 | frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |  |
@@ -516,6 +525,8 @@
 | specs/020-core-flow/spec.md | 020 | 新建 | 本卡目标、验收、范围与边界 | — |
 | specs/021-consistency/log.md | 021 | 新建 | 本卡文件地图 | — |
 | specs/021-consistency/spec.md | 021 | 新建 | 本卡目标、验收、范围与边界 | — |
+| specs/022-config-drawer/log.md | 022 | 新建 | 本卡实际文件地图与消耗 | 全文件 |
+| specs/022-config-drawer/spec.md | 022 | 新建 | 本卡目标、验收、范围与完整验收记录 | 全文件 |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |  |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |  |
 | specs/CURRENT | 003 | 修改 | 指向 003 |  |
@@ -539,6 +550,7 @@
 | specs/CURRENT | 019 | 修改 | 指向 019 | 单行 |
 | specs/CURRENT | 020 | 修改 | 指向当前任务卡 020 | 单行 |
 | specs/CURRENT | 021 | 修改 | 指向当前任务卡 021 | 单行 |
+| specs/CURRENT | 022 | 修改 | 指向当前任务卡 022 | 单行 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |  |
 | specs/_template/log.md | 017b | 改 | 文件表加「关键位置」列 | 表头 7-9 行 |
 | specs/_template/spec.md | 017b | 改 | 加「实现要点」小节 | 全文 39 行 |

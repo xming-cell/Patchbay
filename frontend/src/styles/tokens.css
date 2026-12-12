@@ -48,7 +48,9 @@
   --tool-w: 200px;
   --topbar-h: 48px;
   --composer-min-h: 88px;
-  --config-drawer-w: 560px;
+  --config-drawer-w: 720px;
+  --config-drawer-w-md: 640px;
+  --pane-list-w: 240px;
   --port-drawer-w: 360px;
   --history-list-w: 300px;
   --profile-row-h: 56px;

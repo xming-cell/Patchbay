@@ -132,11 +132,12 @@ describe('ConfigView', () => {
     expect(wrapper.text()).toContain('已保存 token')
     expect(wrapper.text()).toContain('token 缺失')
     expect(wrapper.text()).toContain('未测试')
-    const firstRadio = wrapper.find('input[type="radio"]').element as HTMLInputElement
-    expect(firstRadio.checked).toBe(true)
+    expect(wrapper.find('[data-testid="default-star-p1"]').exists()).toBe(true)
+    expect(wrapper.find('[data-testid="default-star-p1"]').attributes('aria-pressed')).toBe('true')
+    expect(wrapper.find('#default-profile-select').exists()).toBe(false)
   })
 
-  it('warns when no profile is marked default', async () => {
+  it('shows the no-default state without a default star', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () => makeResponse([makeProfile({ is_default: false })])),
@@ -145,9 +146,8 @@ describe('ConfigView', () => {
     const wrapper = mountView()
     await flushPromises()
 
-    expect(wrapper.find('[data-testid="no-default"]').exists()).toBe(true)
-    const radio = wrapper.find('input[type="radio"]').element as HTMLInputElement
-    expect(radio.checked).toBe(false)
+    expect(wrapper.text()).toContain('默认：未选择')
+    expect(wrapper.find('[data-testid="default-star-p1"]').attributes('aria-pressed')).toBe('false')
   })
 
   it('creates a profile, sends the token once and never renders it', async () => {
@@ -212,6 +212,7 @@ describe('ConfigView', () => {
     await flushPromises()
 
     await wrapper.find('[data-testid="create-profile"]').trigger('click')
+    await wrapper.find('[data-testid="field-name"]').setValue('新鉴权配置')
     expect(wrapper.text()).toContain('Token')
     expect(wrapper.find('[data-testid="field-secret"]').attributes('placeholder')).toBe(
       '粘贴 Bearer token',
@@ -259,7 +260,7 @@ describe('ConfigView', () => {
     expect(testCall?.method).toBe('POST')
     expect(wrapper.text()).toContain('通过')
     expect(wrapper.text()).toContain('4 项探测通过')
-    expect(wrapper.find('[data-testid="test-profile"]').text()).toBe('测试')
+    expect(wrapper.find('[data-testid="test-profile"]').text()).toBe('测试连接')
   })
 
   it('previews CC Switch candidates and imports only the selected ones', async () => {
@@ -375,5 +376,35 @@ describe('ConfigView', () => {
     expect(patch?.body).not.toHaveProperty('secret')
     expect(patch?.body).not.toHaveProperty('clear_secret')
     expect(wrapper.text()).toContain('改名后的配置')
+  })
+
+  it('requires confirmation before deleting a profile', async () => {
+    const calls: RecordedCall[] = []
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+        const call = record(input, init)
+        calls.push(call)
+        if (call.method === 'DELETE') {
+          return makeResponse({ id: 'p1', deleted: true })
+        }
+        return makeResponse([makeProfile()])
+      }),
+    )
+
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="delete-profile"]').trigger('click')
+    expect(wrapper.text()).toContain('删除「主配置」？')
+
+    await wrapper.find('[data-testid="cancel-delete"]').trigger('click')
+    expect(calls.some((call) => call.method === 'DELETE')).toBe(false)
+
+    await wrapper.find('[data-testid="delete-profile"]').trigger('click')
+    await wrapper.find('[data-testid="confirm-delete"]').trigger('click')
+    await flushPromises()
+
+    expect(calls.some((call) => call.method === 'DELETE' && call.path === '/api/profiles/p1')).toBe(true)
   })
 })

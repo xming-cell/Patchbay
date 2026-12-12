@@ -196,4 +196,16 @@ onBeforeUnmount(() => {
     max-inline-size: 100%;
   }
 }
+
+@media (min-width: 64.001rem) {
+  .dialog-config {
+    max-inline-size: var(--config-drawer-w);
+  }
+}
+
+@media (min-width: 56.25rem) and (max-width: 64rem) {
+  .dialog-config {
+    max-inline-size: var(--config-drawer-w-md);
+  }
+}
 </style>
