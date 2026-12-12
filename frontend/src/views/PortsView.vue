@@ -15,6 +15,8 @@ import KillConfirmDialog from '../components/ports/KillConfirmDialog.vue'
 import PortDrawer from '../components/ports/PortDrawer.vue'
 import PortsTable from '../components/ports/PortsTable.vue'
 import QuitDialog from '../components/shell/QuitDialog.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import PageState from '../components/ui/PageState.vue'
 
 type ProtocolFilter = 'all' | PortProtocol
 
@@ -233,15 +235,12 @@ onMounted(() => {
 
 <template>
   <main class="ports">
-    <header class="page-head">
-      <div class="title-block">
-        <div class="title-row">
-          <h1>端口</h1>
-          <span class="readonly-badge">可释放</span>
-        </div>
-        <p class="lead">本机正在监听的 TCP 与 UDP 端口；点开一行查看进程详情，必要时结束进程以释放端口。</p>
-      </div>
-      <div class="head-actions">
+    <PageHeader
+      title="端口"
+      badge="可释放"
+      lead="本机正在监听的 TCP 与 UDP 端口；点开一行查看进程详情，必要时结束进程以释放端口。"
+    >
+      <template #actions>
         <span v-if="lastRefreshed" class="refreshed" data-testid="ports-refreshed-at">
           上次刷新 {{ lastRefreshed }}
         </span>
@@ -253,23 +252,32 @@ onMounted(() => {
         >
           {{ loading ? '刷新中…' : '刷新' }}
         </button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
-    <p v-if="error" class="error" role="alert" data-testid="ports-error">
-      <span>{{ error }}</span>
-      <button type="button" data-testid="retry-ports" :disabled="loading" @click="load">
-        重试
-      </button>
-    </p>
+    <PageState
+      v-if="error"
+      state="error"
+      :message="error"
+      test-id="ports-error"
+    >
+      <template #action>
+        <button type="button" data-testid="retry-ports" :disabled="loading" @click="load">
+          重试
+        </button>
+      </template>
+    </PageState>
 
     <p v-if="notice" class="notice" role="status" data-testid="kill-notice">{{ notice }}</p>
 
     <p v-if="killError" class="kill-error" role="alert" data-testid="kill-error">{{ killError }}</p>
 
-    <div v-if="initialLoading" class="skeleton" data-testid="ports-skeleton" aria-busy="true">
-      <div v-for="row in 6" :key="row" class="skeleton-row" />
-    </div>
+    <PageState
+      v-if="initialLoading"
+      state="loading"
+      :loading-rows="6"
+      test-id="ports-skeleton"
+    />
 
     <template v-else>
       <section v-if="snapshot !== null" class="toolbar" aria-label="端口筛选">
@@ -295,17 +303,29 @@ onMounted(() => {
         </div>
       </section>
 
-      <section v-if="isEmpty" class="empty" data-testid="ports-empty">
-        <p>没有发现监听端口</p>
-        <button type="button" data-testid="empty-refresh" :disabled="loading" @click="load">
-          刷新
-        </button>
-      </section>
+      <PageState
+        v-if="isEmpty"
+        state="empty"
+        message="没有发现监听端口"
+        test-id="ports-empty"
+      >
+        <template #action>
+          <button type="button" data-testid="empty-refresh" :disabled="loading" @click="load">
+            刷新
+          </button>
+        </template>
+      </PageState>
 
-      <section v-else-if="noMatch" class="empty" data-testid="ports-no-match">
-        <p>没有匹配的端口</p>
-        <button type="button" data-testid="clear-filters" @click="clearFilters">清空搜索</button>
-      </section>
+      <PageState
+        v-else-if="noMatch"
+        state="no-match"
+        message="没有匹配的端口"
+        test-id="ports-no-match"
+      >
+        <template #action>
+          <button type="button" data-testid="clear-filters" @click="clearFilters">清空搜索</button>
+        </template>
+      </PageState>
 
       <PortsTable
         v-else-if="filteredRows.length > 0"

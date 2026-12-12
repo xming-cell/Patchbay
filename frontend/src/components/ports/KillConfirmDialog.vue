@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { PortRow } from '../../api/ports'
-import Dialog from '../ui/Dialog.vue'
+import DangerConfirmDialog from '../ui/DangerConfirmDialog.vue'
 
 const props = defineProps<{ open: boolean; row: PortRow | null; busy?: boolean }>()
 
@@ -23,7 +23,18 @@ function caution(row: PortRow | null): boolean {
 </script>
 
 <template>
-  <Dialog :open="open" :title="title" variant="center" size="center" @close="emit('cancel')">
+  <DangerConfirmDialog
+    :open="open"
+    :title="title"
+    :description="wsl ? '结束后该进程会立即退出，DSH 会话会断开。不会结束 Windows 侧的 relay 进程。' : '结束后该进程会立即退出，占用此端口的服务将中断。'"
+    confirm-label="确认结束"
+    :busy="busy"
+    busy-label="结束中…"
+    cancel-test-id="kill-confirm-no"
+    confirm-test-id="kill-confirm-yes"
+    @cancel="emit('cancel')"
+    @confirm="emit('confirm')"
+  >
     <div v-if="row" class="confirm" data-testid="kill-confirm">
       <p
         class="warning"
@@ -31,10 +42,10 @@ function caution(row: PortRow | null): boolean {
         :data-caution="caution(row) ? 'true' : 'false'"
       >
         <template v-if="wsl">
-          结束后该进程会立即退出，<strong>DSH 会话会断开</strong>。将在 WSL 发行版
-          {{ wsl.distro }} 内结束 PID {{ wsl.pid }}，不会结束 Windows 侧的 relay 进程。
+          结束后该进程会立即退出，<strong>DSH 会话会断开</strong>。
+          将在 WSL 发行版 {{ wsl.distro }} 内结束 PID {{ wsl.pid }}。
+          <strong>不会结束 Windows 侧的 relay 进程。</strong>
         </template>
-        <template v-else>结束后该进程会立即退出，占用此端口的服务将中断。</template>
       </p>
       <dl class="facts">
         <div class="fact">
@@ -72,21 +83,7 @@ function caution(row: PortRow | null): boolean {
       </dl>
     </div>
 
-    <template #footer>
-      <button type="button" data-testid="kill-confirm-no" :disabled="busy" @click="emit('cancel')">
-        取消
-      </button>
-      <button
-        type="button"
-        class="danger"
-        data-testid="kill-confirm-yes"
-        :disabled="busy"
-        @click="emit('confirm')"
-      >
-        {{ busy ? '结束中…' : '确认结束' }}
-      </button>
-    </template>
-  </Dialog>
+  </DangerConfirmDialog>
 </template>
 
 <style scoped>

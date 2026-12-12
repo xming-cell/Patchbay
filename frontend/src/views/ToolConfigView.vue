@@ -4,6 +4,8 @@ import { computed, onMounted, ref } from 'vue'
 import { ApiError } from '../api/client'
 import { fetchToolConfig, type ToolConfigSnapshot } from '../api/toolConfig'
 import ToolConfigTable from '../components/toolconfig/ToolConfigTable.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import PageState from '../components/ui/PageState.vue'
 
 const snapshot = ref<ToolConfigSnapshot | null>(null)
 const activeToolId = ref('')
@@ -81,15 +83,12 @@ onMounted(() => {
 
 <template>
   <main class="tool-config">
-    <header class="page-head">
-      <div>
-        <div class="title-row">
-          <h1>工具配置</h1>
-          <span class="readonly-badge">只读</span>
-        </div>
-        <p class="lead">查看各工具在本机与项目里的配置文件；本页不写入、不生成、不同步任何配置。</p>
-      </div>
-      <div class="head-actions">
+    <PageHeader
+      title="工具配置"
+      badge="只读"
+      lead="查看各工具在本机与项目里的配置文件；本页不写入、不生成、不同步任何配置。"
+    >
+      <template #actions>
         <span v-if="refreshedAt" data-testid="tool-config-refreshed-at">上次刷新 {{ refreshedAt }}</span>
         <button
           type="button"
@@ -99,26 +98,41 @@ onMounted(() => {
         >
           {{ loading ? '刷新中…' : '刷新' }}
         </button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
-    <p v-if="error" class="banner error" role="alert" data-testid="tool-config-error">
-      <span>{{ error }}</span>
-      <button type="button" :disabled="loading" @click="load()">重试</button>
-    </p>
+    <PageState
+      v-if="error"
+      state="error"
+      :message="error"
+      test-id="tool-config-error"
+    >
+      <template #action>
+        <button type="button" :disabled="loading" @click="load()">重试</button>
+      </template>
+    </PageState>
 
-    <p v-else-if="allFailed" class="banner degraded" role="alert" data-testid="tool-config-degraded">
-      <span>所有配置来源都没有读到，可能是权限或路径问题；详情见每一行的展开内容。</span>
-      <button type="button" :disabled="loading" @click="load()">重试</button>
-    </p>
+    <PageState
+      v-else-if="allFailed"
+      state="error"
+      message="所有配置来源都没有读到，可能是权限或路径问题；详情见每一行的展开内容。"
+      test-id="tool-config-degraded"
+    >
+      <template #action>
+        <button type="button" :disabled="loading" @click="load()">重试</button>
+      </template>
+    </PageState>
 
     <p v-if="copyError" class="banner copy-error" role="alert" data-testid="tool-config-copy-error">
       {{ copyError }}
     </p>
 
-    <div v-if="loading && snapshot === null" class="skeleton" data-testid="tool-config-skeleton">
-      <div v-for="row in 4" :key="row" />
-    </div>
+    <PageState
+      v-if="loading && snapshot === null"
+      state="loading"
+      :loading-rows="4"
+      test-id="tool-config-skeleton"
+    />
 
     <template v-else-if="snapshot !== null">
       <nav v-if="tools.length > 0" class="tool-tabs" role="tablist" aria-label="工具">
@@ -136,9 +150,12 @@ onMounted(() => {
         </button>
       </nav>
 
-      <section v-if="sources.length === 0" class="empty" data-testid="tool-config-empty">
-        <p>这个工具还没有可读的配置来源</p>
-      </section>
+      <PageState
+        v-if="sources.length === 0"
+        state="empty"
+        message="这个工具还没有可读的配置来源"
+        test-id="tool-config-empty"
+      />
       <ToolConfigTable
         v-else
         :sources="sources"

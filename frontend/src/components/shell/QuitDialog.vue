@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import Dialog from '../ui/Dialog.vue'
+import DangerConfirmDialog from '../ui/DangerConfirmDialog.vue'
 
 defineProps<{ open: boolean; busy?: boolean; port?: number | null }>()
 
@@ -10,35 +10,25 @@ const emit = defineEmits<{
 </script>
 
 <template>
-  <Dialog
+  <DangerConfirmDialog
     :open="open"
     :title="port == null ? '退出 Patchbay？' : '退出并释放端口 ' + port + '？'"
-    variant="center"
-    size="center"
-    @close="emit('cancel')"
+    confirm-label="退出并释放"
+    :busy="busy"
+    busy-label="正在退出…"
+    cancel-test-id="quit-cancel"
+    confirm-test-id="quit-confirm"
+    @cancel="emit('cancel')"
+    @confirm="emit('confirm')"
   >
     <div class="quit" data-testid="quit-dialog">
       <p class="warning">
-        退出后 Patchbay 会立即关闭，<strong>进行中的对话会中断</strong>；占用端口的服务也会停止监听。
+        退出后 Patchbay 会立即关闭，<strong>进行中的对话会中断</strong>；
+        占用端口的服务也会停止监听。
       </p>
       <p class="hint">已保存的配置和历史记录不受影响，下次启动时它们仍然可用。</p>
     </div>
-
-    <template #footer>
-      <button type="button" data-testid="quit-cancel" :disabled="busy" @click="emit('cancel')">
-        取消
-      </button>
-      <button
-        type="button"
-        class="danger"
-        data-testid="quit-confirm"
-        :disabled="busy"
-        @click="emit('confirm')"
-      >
-        {{ busy ? '正在退出…' : '退出并释放' }}
-      </button>
-    </template>
-  </Dialog>
+  </DangerConfirmDialog>
 </template>
 
 <style scoped>

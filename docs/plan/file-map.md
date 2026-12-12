@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 26 张卡、521 行。
+> 覆盖 27 张卡、535 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -39,6 +39,7 @@
 | PROGRESS.md | 018 | 修改 | 记录当前卡与下一步 | 当前状态 / 下一步 |
 | PROGRESS.md | 019 | 修改 | 收卡时改写成当前一条 | 三个小节 |
 | PROGRESS.md | 020 | 修改 | 收卡时更新为当前状态 | 当前状态 / 下一步 |
+| PROGRESS.md | 021 | 修改 | 收卡时更新为当前状态 | 当前状态 / 下一步 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |  |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |  |
 | README.md | 002 | 修改 | v7 范围与限制 |  |
@@ -250,6 +251,7 @@
 | docs/plan/file-map.md | 018 | 修改 | `map.py` 自动重建 | 018 路径行 |
 | docs/plan/file-map.md | 019 | 修改 | `scripts/map.py` 重新生成 | 自动生成 |
 | docs/plan/file-map.md | 020 | 修改 | 由 `scripts/map.py` 更新任务卡地图 | 自动生成 |
+| docs/plan/file-map.md | 021 | 修改 | 由 `scripts/map.py` 更新任务卡地图 | 自动生成 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |  |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |  |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |  |
@@ -369,6 +371,7 @@
 | frontend/src/components/packages/PackagesTable.vue | 018 | 新建 | 包行表格与复制动作 | table rendering |
 | frontend/src/components/ports/KillConfirmDialog.vue | 017 | 新建 | 结束进程二次确认框 |  |
 | frontend/src/components/ports/KillConfirmDialog.vue | 017d | 修改 | WSL/DSH 警告文案 | `<template>` warning |
+| frontend/src/components/ports/KillConfirmDialog.vue | 021 | 修改 | 包装统一危险确认组件并保留进程事实信息 | `Dialog` 替换为 `DangerConfirmDialog` |
 | frontend/src/components/ports/PortDrawer.vue | 017 | 新建 | 右侧详情抽屉 |  |
 | frontend/src/components/ports/PortDrawer.vue | 017d | 修改 | 主按钮文案/禁用、WSL 事实块 | `canKill()`、footer |
 | frontend/src/components/ports/PortsTable.vue | 016 | 新建 | 六列表格、受限 badge、IPv6 方括号、命令行截断 |  |
@@ -386,16 +389,20 @@
 | frontend/src/components/shell/NavRail.vue | 006 | 新建 | 56 / 200 左导航与设置入口 |  |
 | frontend/src/components/shell/NavRail.vue | 016 | 修改 | rail 从 2 项扩到 5 项 |  |
 | frontend/src/components/shell/NavRail.vue | 017d | 修改 | rail-bottom 退出入口 | `.rail-bottom` |
+| frontend/src/components/shell/QuitDialog.vue | 021 | 修改 | 包装统一危险确认组件并保留退出影响说明 | `Dialog` 替换为 `DangerConfirmDialog` |
 | frontend/src/components/shell/QuitDialog.vue（待建） | 017d | 新建 | 通用退出确认 | — |
 | frontend/src/components/shell/TokenGate.vue | 017c | 新建 | 粘贴 token 的最小表单 | `submit()` |
 | frontend/src/components/shell/ToolLogo.vue | 006 | 新建 | 工具 logo + 加载失败 monogram 兜底 |  |
 | frontend/src/components/shell/ToolRail.vue | 006 | 新建 | 200px 工具列，仅 Claude Code |  |
 | frontend/src/components/toolconfig/ToolConfigTable.vue | 019 | 新建 | 来源表格 + 行内展开 + 原文切换 | `toggle()` / `toggleReveal()` / `displayContent()` |
 | frontend/src/components/ui/Button.vue | 006 | 新建 | primary / ghost / danger + 图标按钮 |  |
+| frontend/src/components/ui/DangerConfirmDialog.vue | 021 | 新建 | 危险操作统一居中的确认框和 busy/取消行为 | `DangerConfirmDialog` props / footer 插槽 |
 | frontend/src/components/ui/Dialog.vue | 006 | 新建 | 遮罩 + 右侧抽屉 / 居中 |  |
 | frontend/src/components/ui/Dialog.vue | 017 | 修改 | 新增 size="port" 抽屉宽度 |  |
 | frontend/src/components/ui/Field.vue | 006 | 新建 | label + input + 错误行 |  |
 | frontend/src/components/ui/JsonViewer.vue | 019 | 新建 | 只读 JSON 展示：滚动 / 展开 / 复制 | `props.value` / `visibleText` / `copy()` |
+| frontend/src/components/ui/PageHeader.vue | 021 | 新建 | 四个一级页共用的标题、徽标、说明和动作区 | `PageHeader` props / actions 插槽 |
+| frontend/src/components/ui/PageState.vue | 021 | 新建 | 加载骨架、错误、空态和无匹配的共享状态壳 | `PageState` props / error/action 插槽 |
 | frontend/src/main.ts | 001 | 新建 | 挂载 Vue 应用 |  |
 | frontend/src/main.ts | 006 | 修改 | 引入 tokens.css |  |
 | frontend/src/main.ts | 011 | 修改 | 路由初始化前调用 token 抓取 |  |
@@ -440,15 +447,19 @@
 | frontend/src/views/ConfigView.vue | 023 | 修改 | 凭据 label/占位符随鉴权方式变化，无鉴权隐藏且不提交 secret |  |
 | frontend/src/views/EnvView.vue | 005 | 新建 | `/env` 页面：tab、搜索、导出、打开系统对话框、教程与错误态 |  |
 | frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |  |
+| frontend/src/views/EnvView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误状态 | `<PageHeader>` / `<PageState>` |
 | frontend/src/views/HistoryView.vue | 010 | 新建 | `/history` 页面：列表 + 只读回放 + 归档切换 |  |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |  |
 | frontend/src/views/PackagesView.vue | 018 | 新建 | 分类、管理器筛选、搜索、刷新、局部错误与单管理器重试 | `load()` / retry |
+| frontend/src/views/PackagesView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误/空态状态 | `<PageHeader>` / `<PageState>` |
 | frontend/src/views/PortsView.vue | 016 | 新建 | 页头、刷新、搜索与协议筛选、加载/空/错误/无匹配态 |  |
 | frontend/src/views/PortsView.vue | 016b | 修改 | 去掉 72rem 宽度上限，页面撑满内容区 |  |
 | frontend/src/views/PortsView.vue | 017 | 修改 | 行选中、抽屉、确认框、结束提示与刷新 |  |
 | frontend/src/views/PortsView.vue | 017d | 修改 | 自身退出、WSL 结束分流与提示 | `requestKill()`、`confirmKill()` |
+| frontend/src/views/PortsView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误/空态状态 | `<PageHeader>` / `<PageState>` |
 | frontend/src/views/StyleGuideView.vue | 006 | 新建 | tokens 与三个组件的自检页 |  |
 | frontend/src/views/ToolConfigView.vue | 019 | 新建 | 页面：页头 / 工具切换 / 骨架 / 错误 / 空态 | `load()` / `activeTool` |
+| frontend/src/views/ToolConfigView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误/空态状态 | `<PageHeader>` / `<PageState>` |
 | frontend/vite.config.ts | 001 | 新建 | dev server 与 `/api` 代理 |  |
 | frontend/vitest.config.ts | 001 | 新建 | 前端单测配置 |  |
 | frontend/vitest.config.ts | 017c | 修改 | 挂 setupFiles | `test.setupFiles` |
@@ -503,6 +514,8 @@
 | specs/019-tool-config/spec.md | 019 | 新建 | 本卡需求与验收 | — |
 | specs/020-core-flow/log.md | 020 | 新建 | 本卡文件地图 | — |
 | specs/020-core-flow/spec.md | 020 | 新建 | 本卡目标、验收、范围与边界 | — |
+| specs/021-consistency/log.md | 021 | 新建 | 本卡文件地图 | — |
+| specs/021-consistency/spec.md | 021 | 新建 | 本卡目标、验收、范围与边界 | — |
 | specs/023-composer-file-picker/log.md | 023 | 新建 | 本卡文件地图与消耗 |  |
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |  |
 | specs/CURRENT | 003 | 修改 | 指向 003 |  |
@@ -525,6 +538,7 @@
 | specs/CURRENT | 018 | 修改 | 指向 018 | — |
 | specs/CURRENT | 019 | 修改 | 指向 019 | 单行 |
 | specs/CURRENT | 020 | 修改 | 指向当前任务卡 020 | 单行 |
+| specs/CURRENT | 021 | 修改 | 指向当前任务卡 021 | 单行 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |  |
 | specs/_template/log.md | 017b | 改 | 文件表加「关键位置」列 | 表头 7-9 行 |
 | specs/_template/spec.md | 017b | 改 | 加「实现要点」小节 | 全文 39 行 |

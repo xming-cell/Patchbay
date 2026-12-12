@@ -13,6 +13,8 @@ import { ApiError } from '../api/client'
 import { getLocalToken, setLocalToken } from '../api/profiles'
 import EnvScopePanel from '../components/env/EnvScopePanel.vue'
 import TutorialDialog from '../components/env/TutorialDialog.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import PageState from '../components/ui/PageState.vue'
 
 const snapshot = ref<EnvSnapshot | null>(null)
 const loading = ref(false)
@@ -142,12 +144,12 @@ onMounted(() => {
 
 <template>
   <main class="env">
-    <header class="page-head">
-      <div>
-        <h1>环境变量（只读）</h1>
-        <p class="lead">本页不修改系统；修改在 Windows 对话框里完成。</p>
-      </div>
-      <div class="head-actions">
+    <PageHeader
+      title="环境变量（只读）"
+      badge="只读"
+      lead="本页不修改系统；修改在 Windows 对话框里完成。"
+    >
+      <template #actions>
         <button type="button" data-testid="open-editor" @click="openEditor">
           打开 Windows 环境变量
         </button>
@@ -160,8 +162,8 @@ onMounted(() => {
         >
           导出 JSON
         </button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
     <section v-if="!tokenReady" class="auth" data-testid="auth-panel">
       <p>本地 API 需要 <code>runtime.json</code> 里的访问令牌；粘贴后只保存在内存。</p>
@@ -178,8 +180,22 @@ onMounted(() => {
       <p class="hint">也可以用 <code>?token=&lt;令牌&gt;</code> 打开本页。</p>
     </section>
 
-    <p v-if="loading" class="hint">加载中…</p>
-    <p v-if="error" class="error" role="alert" data-testid="env-error">{{ error }}</p>
+    <PageState
+      v-if="loading && snapshot === null"
+      state="loading"
+      :loading-rows="6"
+      test-id="env-skeleton"
+    />
+    <PageState
+      v-if="error"
+      state="error"
+      :message="error"
+      test-id="env-error"
+    >
+      <template #action>
+        <button type="button" :disabled="loading" @click="load">重试</button>
+      </template>
+    </PageState>
     <p v-if="editorMessage" class="hint" data-testid="editor-message">{{ editorMessage }}</p>
 
     <template v-if="snapshot !== null">

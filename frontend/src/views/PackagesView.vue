@@ -11,6 +11,8 @@ import {
   type PackagesSnapshot,
 } from '../api/packages'
 import PackagesTable from '../components/packages/PackagesTable.vue'
+import PageHeader from '../components/ui/PageHeader.vue'
+import PageState from '../components/ui/PageState.vue'
 
 const ECOSYSTEMS: ReadonlyArray<{ id: PackageEcosystem; label: string }> = [
   { id: 'node', label: 'Node' },
@@ -147,15 +149,12 @@ onMounted(() => {
 
 <template>
   <main class="packages">
-    <header class="page-head">
-      <div>
-        <div class="title-row">
-          <h1>全局包</h1>
-          <span class="readonly-badge">只读</span>
-        </div>
-        <p class="lead">查看当前主机已安装的全局包与开发工具；本页不会安装、卸载或升级。</p>
-      </div>
-      <div class="head-actions">
+    <PageHeader
+      title="全局包"
+      badge="只读"
+      lead="查看当前主机已安装的全局包与开发工具；本页不会安装、卸载或升级。"
+    >
+      <template #actions>
         <span v-if="refreshedAt" data-testid="packages-refreshed-at">
           上次刷新 {{ refreshedAt }}<span v-if="snapshot?.cached"> · 缓存</span>
         </span>
@@ -167,17 +166,26 @@ onMounted(() => {
         >
           {{ loading ? '刷新中…' : '刷新' }}
         </button>
-      </div>
-    </header>
+      </template>
+    </PageHeader>
 
-    <p v-if="error" class="error" role="alert" data-testid="packages-error">
-      <span>{{ error }}</span>
-      <button type="button" :disabled="loading" @click="load({ refresh: true })">重试全部</button>
-    </p>
+    <PageState
+      v-if="error"
+      state="error"
+      :message="error"
+      test-id="packages-error"
+    >
+      <template #action>
+        <button type="button" :disabled="loading" @click="load({ refresh: true })">重试全部</button>
+      </template>
+    </PageState>
 
-    <div v-if="loading && snapshot === null" class="skeleton" data-testid="packages-skeleton">
-      <div v-for="row in 6" :key="row" />
-    </div>
+    <PageState
+      v-if="loading && snapshot === null"
+      state="loading"
+      :loading-rows="6"
+      test-id="packages-skeleton"
+    />
 
     <template v-else-if="snapshot !== null && current !== null">
       <nav class="ecosystem-tabs" role="tablist" aria-label="包生态">
@@ -251,13 +259,22 @@ onMounted(() => {
         </div>
       </section>
 
-      <section v-if="current.packages.length === 0" class="empty" data-testid="packages-empty">
-        <p>{{ emptyMessage(current) }}</p>
-      </section>
-      <section v-else-if="visibleRows.length === 0" class="empty" data-testid="packages-no-match">
-        <p>没有匹配的全局包</p>
-        <button type="button" @click="search = ''; activeManager = 'all'">清空筛选</button>
-      </section>
+      <PageState
+        v-if="current.packages.length === 0"
+        state="empty"
+        :message="emptyMessage(current)"
+        test-id="packages-empty"
+      />
+      <PageState
+        v-else-if="visibleRows.length === 0"
+        state="no-match"
+        message="没有匹配的全局包"
+        test-id="packages-no-match"
+      >
+        <template #action>
+          <button type="button" @click="search = ''; activeManager = 'all'">清空筛选</button>
+        </template>
+      </PageState>
       <PackagesTable
         v-else
         :rows="visibleRows"
