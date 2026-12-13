@@ -34,7 +34,9 @@ class FakeEnvSource:
     supported: bool = True
     read_error: OSError | None = None
     editor_error: OSError | None = None
+    open_path_error: OSError | None = None
     editor_calls: int = 0
+    opened_paths: list[str] = field(default_factory=list)
 
     def read(self, scope: EnvScopeName) -> list[RawEnvVar]:
         if self.read_error is not None:
@@ -45,6 +47,11 @@ class FakeEnvSource:
         self.editor_calls += 1
         if self.editor_error is not None:
             raise self.editor_error
+
+    def open_path(self, path: str) -> None:
+        self.opened_paths.append(path)
+        if self.open_path_error is not None:
+            raise self.open_path_error
 
 
 def make_profile(

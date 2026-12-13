@@ -6,12 +6,16 @@ forwarding layer (rules/backend.md). It never writes the registry.
 
 from __future__ import annotations
 
+import ntpath
 import os
+import posixpath
 import re
 import sys
+import threading
 import time
 from collections.abc import Mapping
 from datetime import UTC, datetime
+from pathlib import PurePosixPath, PureWindowsPath
 from typing import Protocol
 
 from app.core.errors import AppError
@@ -24,6 +28,7 @@ from app.schemas.env import (
     EnvSourceName,
     EnvVariable,
     OpenEditorResult,
+    OpenPathResult,
     PathEntry,
     RevealedEnvVariable,
 )
@@ -38,6 +43,13 @@ _WINDOWS_VARIABLE = re.compile(r"%([^%]+)%")
 _PATH_NAME = "PATH"
 _MASK = "••••"
 _FULL_MASK = _MASK * 2
+_PATH_PROBE_LOCK = threading.Lock()
+
+
+def wsl_unc_path(distro: str, path: str) -> str:
+    return str(
+        PureWindowsPath(r"\\wsl.localhost") / distro / PurePosixPath(path).as_posix().lstrip("/")
+    )
 
 
 def is_secret_name(name: str) -> bool:
@@ -67,14 +79,75 @@ def expand_windows_variables(value: str, lookup: Mapping[str, str]) -> str:
     return expanded
 
 
-def split_path(value: str, lookup: Mapping[str, str]) -> tuple[list[PathEntry], int]:
+def _bounded_isdir(path: str, deadline: float) -> bool | None:
+    if time.monotonic() >= deadline or not _PATH_PROBE_LOCK.acquire(blocking=False):
+        return None
+
+    completed = threading.Event()
+    result: list[bool] = []
+    errors: list[Exception] = []
+
+    def probe() -> None:
+        try:
+            result.append(os.path.isdir(path))
+        except Exception as exc:
+            errors.append(exc)
+        finally:
+            _PATH_PROBE_LOCK.release()
+            completed.set()
+
+    worker = threading.Thread(target=probe, daemon=True)
+    try:
+        worker.start()
+    except Exception:
+        _PATH_PROBE_LOCK.release()
+        raise
+    if not completed.wait(timeout=max(0.0, deadline - time.monotonic())):
+        return None
+    if errors:
+        raise errors[0]
+    if not result:
+        raise RuntimeError("PATH existence probe completed without a result")
+    if time.monotonic() >= deadline:
+        return None
+    return result[0]
+
+
+def split_path(
+    value: str,
+    lookup: Mapping[str, str],
+    source: EnvSourceName = EnvSourceName.WINDOWS,
+    deadline: float | None = None,
+    distro: str = "",
+) -> tuple[list[PathEntry], int]:
     entries: list[PathEntry] = []
     dropped = 0
-    for part in value.split(";"):
+    separator = ":" if source is EnvSourceName.WSL else ";"
+    seen: set[str] = set()
+    for part in value.split(separator):
         if not part.strip():
             dropped += 1
             continue
-        entries.append(PathEntry(raw=part, expanded=expand_windows_variables(part, lookup)))
+        expanded = part if source is EnvSourceName.WSL else expand_windows_variables(part, lookup)
+        normalize = posixpath.normpath if source is EnvSourceName.WSL else ntpath.normpath
+        normalized = normalize(expanded).casefold()
+        duplicate = normalized in seen
+        seen.add(normalized)
+        exists: bool | None = None
+        if deadline is not None and time.monotonic() < deadline:
+            # Avoid remote UNC/WSL stats: a blocked network mount would outlive the snapshot budget.
+            remote_path = source is EnvSourceName.WSL or expanded.startswith(("\\\\", "//"))
+            check_path = "" if remote_path else expanded
+            if check_path:
+                exists = _bounded_isdir(check_path, deadline)
+        entries.append(
+            PathEntry(
+                raw=part,
+                expanded=expanded,
+                duplicate=duplicate,
+                exists=exists,
+            )
+        )
     return entries, dropped
 
 
@@ -115,11 +188,8 @@ class EnvVarsService:
             scope: self._read(scope) for scope in (EnvScopeName.USER, EnvScopeName.MACHINE)
         }
         lookup = self._lookup(raw_scopes)
-        scopes = [
-            self._build_scope(scope, raw_scopes[scope], lookup)
-            for scope in (EnvScopeName.USER, EnvScopeName.MACHINE)
-        ]
         warnings: list[str] = []
+        wsl_scopes: list[tuple[str, list[RawEnvVar]]] = []
         deadline = time.monotonic() + 3.0
         if self._wsl is not None:
             try:
@@ -141,17 +211,30 @@ class EnvVarsService:
                     warnings.append(f"读取 WSL {distro} 环境变量失败: {exc}")
                     continue
                 raws = [RawEnvVar(name=name, value=value) for name, value in values.items()]
-                wsl_lookup = dict(lookup)
-                wsl_lookup.update({raw.name.upper(): raw.value for raw in raws})
-                scopes.append(
-                    self._build_scope(
-                        EnvScopeName.WSL,
-                        raws,
-                        wsl_lookup,
-                        source=EnvSourceName.WSL,
-                        distro=distro,
-                    )
+                wsl_scopes.append((distro, raws))
+        path_deadline = time.monotonic() + 0.5
+        scopes = [
+            self._build_scope(scope, raw_scopes[scope], lookup, path_deadline=path_deadline)
+            for scope in (EnvScopeName.USER, EnvScopeName.MACHINE)
+        ]
+        for distro, raws in wsl_scopes:
+            wsl_lookup = dict(lookup)
+            wsl_lookup.update(
+                {
+                    raw.name.upper(): _FULL_MASK if is_secret_name(raw.name) else raw.value
+                    for raw in raws
+                }
+            )
+            scopes.append(
+                self._build_scope(
+                    EnvScopeName.WSL,
+                    raws,
+                    wsl_lookup,
+                    source=EnvSourceName.WSL,
+                    distro=distro,
+                    path_deadline=path_deadline,
                 )
+            )
         return EnvSnapshot(
             supported=True,
             platform=sys.platform,
@@ -244,6 +327,41 @@ class EnvVarsService:
             message="已打开 Windows 环境变量对话框; 修改后新启动的程序才会生效。",
         )
 
+    def open_path(
+        self,
+        path: str,
+        source: EnvSourceName = EnvSourceName.WINDOWS,
+        distro: str = "",
+    ) -> OpenPathResult:
+        if not self._source.supported:
+            raise AppError(
+                "env_unsupported",
+                "当前系统不支持打开环境变量目录",
+                status_code=400,
+            )
+        if "\0" in path:
+            raise AppError("env_path_invalid", "目录路径无效", status_code=400)
+        if source is EnvSourceName.WSL:
+            if (
+                not distro
+                or "/" in distro
+                or "\\" in distro
+                or not PurePosixPath(path).is_absolute()
+            ):
+                raise AppError("env_path_invalid", "WSL 目录路径无效", status_code=400)
+            path = wsl_unc_path(distro, path)
+        elif not PureWindowsPath(path).is_absolute():
+            raise AppError("env_path_invalid", "目录路径必须是绝对路径", status_code=400)
+        try:
+            self._source.open_path(path)
+        except OSError as exc:
+            raise AppError(
+                "env_path_open_failed",
+                f"打开环境变量目录失败: {exc}",
+                status_code=500,
+            ) from exc
+        return OpenPathResult(opened=True, message="已在资源管理器中打开目录。")
+
     def _read(self, scope: EnvScopeName) -> list[RawEnvVar]:
         try:
             return self._source.read(scope)
@@ -257,10 +375,13 @@ class EnvVarsService:
 
     @staticmethod
     def _lookup(raw_scopes: Mapping[EnvScopeName, list[RawEnvVar]]) -> dict[str, str]:
-        lookup = {name.upper(): value for name, value in os.environ.items()}
+        lookup = {
+            name.upper(): _FULL_MASK if is_secret_name(name) else value
+            for name, value in os.environ.items()
+        }
         for raws in raw_scopes.values():
             for raw in raws:
-                lookup[raw.name.upper()] = raw.value
+                lookup[raw.name.upper()] = _FULL_MASK if is_secret_name(raw.name) else raw.value
         return lookup
 
     @staticmethod
@@ -270,21 +391,35 @@ class EnvVarsService:
         lookup: Mapping[str, str],
         source: EnvSourceName = EnvSourceName.WINDOWS,
         distro: str = "",
+        path_deadline: float | None = None,
     ) -> EnvScope:
         variables: list[EnvVariable] = []
         warnings: list[str] = []
         for raw in sorted(raws, key=lambda item: (item.name.casefold(), item.name)):
             secret = is_secret_name(raw.name)
             entries: list[PathEntry] = []
+            expanded_value = (
+                raw.value
+                if source is EnvSourceName.WSL
+                else expand_windows_variables(raw.value, lookup)
+            )
             if raw.name.upper() == _PATH_NAME:
-                entries, dropped = split_path(raw.value, lookup)
+                entries, dropped = split_path(
+                    raw.value,
+                    lookup,
+                    source=source,
+                    deadline=path_deadline,
+                    distro=distro,
+                )
                 if dropped:
                     warnings.append(f"PATH 中有 {dropped} 个空条目已忽略")
             variables.append(
                 EnvVariable(
                     name=raw.name,
                     value=mask_secret(raw.value) if secret else raw.value,
+                    expanded_value=mask_secret(expanded_value) if secret else expanded_value,
                     is_secret=secret,
+                    registry_type=raw.registry_type,
                     entries=entries,
                 )
             )

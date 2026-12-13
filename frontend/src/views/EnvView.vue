@@ -1,10 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, onUnmounted, ref } from 'vue'
 
 import {
   fetchEnvExport,
   fetchEnvSnapshot,
   openEnvEditor,
+  openEnvPath,
   revealEnvVariable,
   type EnvScope,
   type EnvSnapshot,
@@ -15,14 +16,19 @@ import EnvScopePanel from '../components/env/EnvScopePanel.vue'
 import TutorialDialog from '../components/env/TutorialDialog.vue'
 import PageHeader from '../components/ui/PageHeader.vue'
 import PageState from '../components/ui/PageState.vue'
-
+import UiButton from '../components/ui/Button.vue'
 
 const snapshot = ref<EnvSnapshot | null>(null)
 const loading = ref(false)
 const error = ref('')
 const activeScope = ref('user')
 const search = ref('')
+const onlySecret = ref(false)
+const onlyPath = ref(false)
+const onlyOverridden = ref(false)
 const revealed = ref<Record<string, string>>({})
+const revealTimers = new Map<string, ReturnType<typeof setTimeout>>()
+const revealGeneration = ref(0)
 const copiedName = ref<string | null>(null)
 const copiedTimer = ref<ReturnType<typeof setTimeout> | null>(null)
 const tutorialOpen = ref(false)
@@ -45,6 +51,47 @@ const currentScope = computed(() => {
   return snapshot.value.scopes.find((scope) => scopeKey(scope) === activeScope.value) ?? null
 })
 
+const machineNames = computed(() => {
+  const machine = snapshot.value?.scopes.find(
+    (scope) => scope.source !== 'wsl' && scope.scope === 'machine',
+  )
+  return new Set(machine?.variables.map((variable) => variable.name.toLowerCase()) ?? [])
+})
+
+const filteredVariables = computed(() => {
+  const scope = currentScope.value
+  if (!scope) {
+    return []
+  }
+  const query = search.value.trim().toLowerCase()
+  return scope.variables.filter((variable) => {
+    const searchable = [
+      variable.name,
+      variable.value,
+      variable.expanded_value,
+      ...variable.entries.flatMap((entry) => [entry.raw, entry.expanded]),
+    ]
+    const matchesQuery =
+      query === '' || searchable.some((value) => value.toLowerCase().includes(query))
+    const matchesSecret = !onlySecret.value || variable.is_secret
+    const matchesPath = !onlyPath.value || variable.name.toLowerCase() === 'path'
+    const isUserOverride =
+      scope.source !== 'wsl' &&
+      scope.scope === 'user' &&
+      machineNames.value.has(variable.name.toLowerCase())
+    const matchesOverride = !onlyOverridden.value || isUserOverride
+    return matchesQuery && matchesSecret && matchesPath && matchesOverride
+  })
+})
+
+const hasFilters = computed(
+  () =>
+    search.value.trim() !== '' ||
+    onlySecret.value ||
+    onlyPath.value ||
+    onlyOverridden.value,
+)
+
 function messageOf(cause: unknown): string {
   if (cause instanceof ApiError) {
     return cause.message
@@ -52,20 +99,46 @@ function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : '请求失败'
 }
 
+function clearRevealed(): void {
+  revealGeneration.value += 1
+  for (const timer of revealTimers.values()) {
+    clearTimeout(timer)
+  }
+  revealTimers.clear()
+  revealed.value = {}
+}
+
 async function load(refresh = false): Promise<void> {
+  if (refresh) {
+    clearRevealed()
+  }
   loading.value = true
   error.value = ''
   try {
     snapshot.value = await fetchEnvSnapshot(refresh)
-    const first = snapshot.value.scopes[0]
-    if (first) {
-      activeScope.value = scopeKey(first)
+    if (!snapshot.value.scopes.some((scope) => scopeKey(scope) === activeScope.value)) {
+      const first = snapshot.value.scopes[0]
+      activeScope.value = first ? scopeKey(first) : 'user'
     }
   } catch (cause) {
     error.value = messageOf(cause)
   } finally {
     loading.value = false
   }
+}
+
+function selectScope(key: string): void {
+  if (activeScope.value !== key) {
+    clearRevealed()
+    activeScope.value = key
+  }
+}
+
+function clearFilters(): void {
+  search.value = ''
+  onlySecret.value = false
+  onlyPath.value = false
+  onlyOverridden.value = false
 }
 
 function applyToken(): void {
@@ -77,12 +150,19 @@ function applyToken(): void {
 
 async function toggleReveal(name: string): Promise<void> {
   const key = activeScope.value + ':' + name
+  const existingTimer = revealTimers.get(key)
+  if (existingTimer !== undefined) {
+    clearTimeout(existingTimer)
+    revealTimers.delete(key)
+  }
   if (key in revealed.value) {
     const next = { ...revealed.value }
     delete next[key]
     revealed.value = next
     return
   }
+  const scopeKeyAtRequest = activeScope.value
+  const generationAtRequest = revealGeneration.value
   try {
     const scope = currentScope.value
     const variable = await revealEnvVariable(
@@ -91,7 +171,22 @@ async function toggleReveal(name: string): Promise<void> {
       scope?.source,
       scope?.distro,
     )
+    if (
+      activeScope.value !== scopeKeyAtRequest ||
+      revealGeneration.value !== generationAtRequest
+    ) {
+      return
+    }
     revealed.value = { ...revealed.value, [key]: variable.value }
+    revealTimers.set(
+      key,
+      setTimeout(() => {
+        const next = { ...revealed.value }
+        delete next[key]
+        revealed.value = next
+        revealTimers.delete(key)
+      }, 60_000),
+    )
   } catch (cause) {
     error.value = messageOf(cause)
   }
@@ -133,6 +228,19 @@ function openTutorial(): void {
   tutorialOpen.value = true
 }
 
+async function openPath(path: string): Promise<void> {
+  const scope = currentScope.value
+  if (!scope) {
+    return
+  }
+  try {
+    const result = await openEnvPath(path, scope.source ?? 'windows', scope.distro ?? '')
+    editorMessage.value = result.message
+  } catch (cause) {
+    error.value = messageOf(cause)
+  }
+}
+
 async function exportJson(): Promise<void> {
   try {
     const payload = await fetchEnvExport()
@@ -154,28 +262,54 @@ onMounted(() => {
     void load()
   }
 })
+
+onUnmounted(() => {
+  clearRevealed()
+  if (copiedTimer.value !== null) {
+    clearTimeout(copiedTimer.value)
+  }
+})
 </script>
 
 <template>
   <main class="env">
     <PageHeader
-      title="环境变量（只读）"
+      title="环境变量"
       badge="只读"
-      lead="本页不修改系统；修改在 Windows 对话框里完成。"
+      lead="查看 Windows 与 WSL 环境变量；修改请使用系统设置。"
     >
       <template #actions>
-        <button type="button" data-testid="open-editor" @click="openEditor">
-          打开 Windows 环境变量
-        </button>
-        <button type="button" data-testid="open-tutorial" @click="openTutorial">教程</button>
-        <button
-          type="button"
+        <UiButton
+          variant="primary"
+          class="env-primary-action"
+          data-testid="open-editor"
+          @click="openEditor"
+        >
+          打开系统设置
+        </UiButton>
+        <UiButton
+          variant="ghost"
+          data-testid="open-tutorial"
+          @click="openTutorial"
+        >
+          教程
+        </UiButton>
+        <UiButton
+          variant="ghost"
           data-testid="export-env"
           :disabled="snapshot === null || loading"
           @click="exportJson"
         >
           导出 JSON
-        </button>
+        </UiButton>
+        <UiButton
+          variant="ghost"
+          data-testid="refresh-env"
+          :disabled="loading"
+          @click="load(true)"
+        >
+          {{ loading ? '刷新中…' : '刷新' }}
+        </UiButton>
       </template>
     </PageHeader>
 
@@ -199,7 +333,7 @@ onMounted(() => {
           placeholder="本地访问令牌"
           autocomplete="off"
         />
-        <button type="button" @click="applyToken">连接</button>
+        <UiButton variant="primary" @click="applyToken">连接</UiButton>
       </div>
       <p class="hint">也可以用 <code>?token=&lt;令牌&gt;</code> 打开本页。</p>
     </section>
@@ -210,14 +344,9 @@ onMounted(() => {
       :loading-rows="6"
       test-id="env-skeleton"
     />
-    <PageState
-      v-if="error"
-      state="error"
-      :message="error"
-      test-id="env-error"
-    >
+    <PageState v-if="error" state="error" :message="error" test-id="env-error">
       <template #action>
-        <button type="button" :disabled="loading" @click="load(false)">重试</button>
+        <UiButton variant="ghost" :disabled="loading" @click="load(false)">重试</UiButton>
       </template>
     </PageState>
     <p v-if="editorMessage" class="hint" data-testid="editor-message">{{ editorMessage }}</p>
@@ -228,54 +357,99 @@ onMounted(() => {
           当前平台（{{ snapshot.platform }}）没有 Windows 注册表。此页只在 Windows 上读取真实环境变量。
         </p>
         <p class="hint">你仍然可以查看教程，在对应系统里手动设置。</p>
-        <button type="button" @click="openTutorial">查看教程</button>
+        <UiButton variant="ghost" @click="openTutorial">查看教程</UiButton>
       </section>
 
       <template v-else>
-        <div class="toolbar">
-          <div class="tabs" role="tablist" aria-label="环境变量范围">
+        <section class="toolbar-card" aria-label="环境变量筛选">
+          <div class="scope-switch" role="group" aria-label="环境变量范围">
             <button
               v-for="scope in snapshot.scopes"
               :key="scopeKey(scope)"
               type="button"
-              role="tab"
               data-testid="scope-tab"
-              :aria-selected="activeScope === scopeKey(scope)"
+              :aria-pressed="activeScope === scopeKey(scope)"
               :class="{ active: activeScope === scopeKey(scope) }"
-              @click="activeScope = scopeKey(scope)"
+              @click="selectScope(scopeKey(scope))"
             >
               {{
                 scope.source === 'wsl'
                   ? 'WSL: ' + (scope.distro || '未知发行版')
                   : scope.scope === 'user'
-                    ? '用户变量'
-                    : '系统变量'
+                    ? '用户'
+                    : '系统'
               }}
-              （{{ scope.variables.length }}）
+              <span>{{ scope.variables.length }}</span>
             </button>
           </div>
-          <input
-            v-model="search"
-            data-testid="env-search"
-            type="search"
-            placeholder="按名称筛选"
-            autocomplete="off"
-          />
-        </div>
+          <label class="search-box">
+            <span class="visually-hidden">搜索变量名称和值</span>
+            <input
+              v-model="search"
+              data-testid="env-search"
+              type="search"
+              placeholder="搜索名称、值或展开路径"
+              autocomplete="off"
+            />
+          </label>
+          <div class="filters" role="group" aria-label="变量筛选">
+            <button
+              type="button"
+              data-testid="env-filter-secret"
+              :aria-pressed="onlySecret"
+              :class="{ active: onlySecret }"
+              @click="onlySecret = !onlySecret"
+            >
+              仅密钥
+            </button>
+            <button
+              type="button"
+              data-testid="env-filter-path"
+              :aria-pressed="onlyPath"
+              :class="{ active: onlyPath }"
+              @click="onlyPath = !onlyPath"
+            >
+              仅路径
+            </button>
+            <button
+              type="button"
+              data-testid="env-filter-overridden"
+              :aria-pressed="onlyOverridden"
+              :class="{ active: onlyOverridden }"
+              @click="onlyOverridden = !onlyOverridden"
+            >
+              用户覆盖
+            </button>
+          </div>
+          <p class="result-count" data-testid="env-result-count" aria-live="polite">
+            {{ filteredVariables.length }} 个结果
+          </p>
+        </section>
 
-        <p class="hint">
-          密钥默认打码；点「显示」才会向本机 API 取一次明文。导出永远打码。
+        <p class="hint secret-hint">
+          密钥默认打码；点显示后才会从本机读取明文，60 秒后自动隐藏。导出永远打码。
         </p>
 
+        <PageState
+          v-if="currentScope && filteredVariables.length === 0"
+          :state="currentScope.variables.length === 0 ? 'empty' : 'no-match'"
+          :message="currentScope.variables.length === 0 ? '此范围没有环境变量。' : '没有匹配的变量。'"
+          :test-id="currentScope.variables.length === 0 ? 'env-empty' : 'env-no-match'"
+        >
+          <template v-if="hasFilters" #action>
+            <UiButton variant="ghost" @click="clearFilters">清除筛选</UiButton>
+          </template>
+        </PageState>
         <EnvScopePanel
-          v-if="currentScope"
+          v-else-if="currentScope"
           :scope="currentScope"
           :scope-key="activeScope"
-          :search="search"
+          :variables="filteredVariables"
           :revealed="revealed"
           :copied-name="copiedName"
           @reveal="toggleReveal"
           @copy="copyValue"
+          @open-path="openPath"
         />
       </template>
     </template>
@@ -290,102 +464,178 @@ onMounted(() => {
 
 <style scoped>
 .env {
-  max-width: 64rem;
+  box-sizing: border-box;
+  display: flex;
+  inline-size: 100%;
+  min-inline-size: 0;
+  block-size: 100%;
+  flex-direction: column;
+  gap: var(--sp-4);
   margin: 0 auto;
-  padding: 1.5rem;
+  padding: var(--sp-5);
+  overflow: hidden;
   text-align: left;
 }
 
-.page-head {
+.env :deep(.env-primary-action) {
+  background: var(--text);
+  color: var(--bg);
+}
+
+.toolbar-card {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(12rem, 1fr);
+  gap: var(--sp-3);
+  align-items: center;
+  padding: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.scope-switch,
+.filters {
   display: flex;
   flex-wrap: wrap;
-  gap: 1rem;
-  align-items: flex-end;
-  justify-content: space-between;
-  margin-bottom: 1.5rem;
-}
-
-.page-head h1 {
-  margin: 0 0 0.5rem;
-  font-size: 1.75rem;
-  letter-spacing: 0;
-}
-
-.lead,
-.hint,
-.empty {
-  color: var(--text);
-  font-size: 0.875rem;
-  line-height: 1.6;
-}
-
-.hint {
-  margin: 0.75rem 0;
-}
-
-.error {
-  margin: 0.75rem 0;
-  padding: 0.5rem 0.75rem;
-  border-inline-start: 0.18rem solid var(--accent);
-  background: var(--accent-bg);
-}
-
-.head-actions,
-.auth-row,
-.toolbar,
-.tabs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
+  gap: var(--sp-1);
   align-items: center;
 }
 
-.toolbar {
-  justify-content: space-between;
-  margin-top: 1rem;
+.scope-switch {
+  padding: var(--sp-1);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
+  background: var(--surface-2);
 }
 
-.tabs button {
-  padding: 0.35rem 0.7rem;
-  border: thin solid var(--border);
-  border-radius: var(--r-pill);
+.scope-switch button,
+.filters button {
+  min-block-size: var(--control-h);
+  padding-inline: var(--sp-2);
+  border: var(--bw) solid transparent;
+  border-radius: var(--r-sm);
   background: transparent;
   color: var(--text);
+  font: inherit;
+  font-size: var(--fs-sm);
+  white-space: nowrap;
 }
 
-.tabs button.active {
+.scope-switch button.active,
+.filters button.active {
   border-color: var(--accent-border);
   background: var(--accent-bg);
   color: var(--text-h);
 }
 
-.toolbar input {
-  flex: 1 1 14rem;
-  max-width: 22rem;
-  padding: 0.4rem 0.5rem;
-  border: thin solid var(--border);
-  border-radius: 0.35rem;
+.scope-switch span {
+  margin-inline-start: var(--sp-1);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.search-box {
+  min-inline-size: 0;
+}
+
+.search-box input {
+  inline-size: 100%;
+  min-block-size: var(--control-h);
+  padding-inline: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
   background: var(--bg);
-  color: var(--text-h);
+  color: var(--text);
   font: inherit;
+}
+
+.filters {
+  grid-column: 1 / -1;
+}
+
+.filters button {
+  border-color: var(--border);
+  border-radius: var(--r-pill);
+  background: var(--surface-2);
+}
+
+.result-count {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.hint,
+.source-warning {
+  margin: 0;
+  color: var(--text-dim);
+  font-size: var(--fs-sm);
+  line-height: 1.5;
+}
+
+.secret-hint {
+  margin-block: calc(-1 * var(--sp-2)) 0;
+}
+
+.source-warning {
+  padding: var(--sp-2) var(--sp-3);
+  border-inline-start: calc(var(--bw) * 3) solid var(--accent-border);
+  background: var(--surface-2);
 }
 
 .auth,
 .unsupported {
-  margin: 1rem 0;
-  padding: 1rem;
-  border: thin solid var(--border);
-  border-radius: 0.5rem;
-  background: var(--code-bg);
+  padding: var(--sp-4);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-lg);
+  background: var(--surface);
+}
+
+.auth-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-2);
 }
 
 .auth-row input {
   flex: 1 1 16rem;
-  padding: 0.4rem 0.5rem;
-  border: thin solid var(--border);
-  border-radius: 0.35rem;
+  min-block-size: var(--control-h);
+  padding-inline: var(--sp-3);
+  border: var(--bw) solid var(--border);
+  border-radius: var(--r-md);
   background: var(--bg);
-  color: var(--text-h);
+  color: var(--text);
   font: inherit;
+}
+
+.visually-hidden {
+  position: absolute;
+  inline-size: var(--bw);
+  block-size: var(--bw);
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+@media (min-width: 56rem) {
+  .filters,
+  .result-count {
+    grid-column: auto;
+  }
+}
+
+@media (max-width: 48rem) {
+  .env {
+    padding: var(--sp-3);
+  }
+
+  .toolbar-card {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .result-count {
+    grid-column: auto;
+  }
 }
 </style>

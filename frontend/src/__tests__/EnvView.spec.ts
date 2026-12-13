@@ -33,15 +33,41 @@ const snapshot: EnvSnapshot = {
       scope: 'user',
       warnings: ['PATH 中有 1 个空条目已忽略'],
       variables: [
-        { name: 'API_KEY', value: 'sk-l••••7890', is_secret: true, entries: [] },
-        { name: 'EDITOR', value: 'vim', is_secret: false, entries: [] },
+        {
+          name: 'API_KEY',
+          value: 'sk-l••••7890',
+          expanded_value: 'sk-l••••7890',
+          is_secret: true,
+          registry_type: 'REG_SZ',
+          entries: [],
+        },
+        {
+          name: 'EDITOR',
+          value: 'vim',
+          expanded_value: 'vim',
+          is_secret: false,
+          registry_type: 'REG_SZ',
+          entries: [],
+        },
         {
           name: 'PATH',
           value: 'C:\\Windows;%SystemRoot%\\System32',
+          expanded_value: 'C:\\Windows;C:\\Windows\\System32',
           is_secret: false,
+          registry_type: 'REG_EXPAND_SZ',
           entries: [
-            { raw: 'C:\\Windows', expanded: 'C:\\Windows' },
-            { raw: '%SystemRoot%\\System32', expanded: 'C:\\Windows\\System32' },
+            {
+              raw: 'C:\\Windows',
+              expanded: 'C:\\Windows',
+              duplicate: false,
+              exists: true,
+            },
+            {
+              raw: '%SystemRoot%\\System32',
+              expanded: 'C:\\Windows\\System32',
+              duplicate: false,
+              exists: true,
+            },
           ],
         },
       ],
@@ -49,7 +75,16 @@ const snapshot: EnvSnapshot = {
     {
       scope: 'machine',
       warnings: [],
-      variables: [{ name: 'SystemRoot', value: 'C:\\Windows', is_secret: false, entries: [] }],
+      variables: [
+        {
+          name: 'SystemRoot',
+          value: 'C:\\Windows',
+          expanded_value: 'C:\\Windows',
+          is_secret: false,
+          registry_type: 'REG_SZ',
+          entries: [],
+        },
+      ],
     },
   ],
 }
@@ -107,6 +142,7 @@ describe('EnvView', () => {
   afterEach(() => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    vi.useRealTimers()
     setLocalToken(null)
   })
 
@@ -119,7 +155,7 @@ describe('EnvView', () => {
     expect(calls.some((call) => call.path === '/api/env')).toBe(true)
     const tabs = wrapper.findAll('[data-testid="scope-tab"]')
     expect(tabs).toHaveLength(2)
-    expect(tabs[0]?.attributes('aria-selected')).toBe('true')
+    expect(tabs[0]?.attributes('aria-pressed')).toBe('true')
     expect(wrapper.text()).toContain('API_KEY')
     expect(wrapper.text()).toContain('sk-l••••7890')
     expect(wrapper.text()).not.toContain('sk-live-1234567890')
@@ -137,14 +173,32 @@ describe('EnvView', () => {
             source: 'wsl',
             distro: 'Ubuntu-24.04',
             warnings: [],
-            variables: [{ name: 'EDITOR', value: 'vim', is_secret: false, entries: [] }],
+            variables: [
+              {
+                name: 'EDITOR',
+                value: 'vim',
+                expanded_value: 'vim',
+                is_secret: false,
+                registry_type: null,
+                entries: [],
+              },
+            ],
           },
           {
             scope: 'wsl',
             source: 'wsl',
             distro: 'Debian',
             warnings: [],
-            variables: [{ name: 'SHELL', value: 'bash', is_secret: false, entries: [] }],
+            variables: [
+              {
+                name: 'SHELL',
+                value: 'bash',
+                expanded_value: 'bash',
+                is_secret: false,
+                registry_type: null,
+                entries: [],
+              },
+            ],
           },
         ],
       },
@@ -174,7 +228,16 @@ describe('EnvView', () => {
             source: 'wsl',
             distro: 'Ubuntu-24.04',
             warnings: [],
-            variables: [{ name: 'EDITOR', value: 'vim', is_secret: false, entries: [] }],
+            variables: [
+              {
+                name: 'EDITOR',
+                value: 'vim',
+                expanded_value: 'vim',
+                is_secret: false,
+                registry_type: null,
+                entries: [],
+              },
+            ],
           },
         ],
       },
@@ -199,7 +262,7 @@ describe('EnvView', () => {
     expect(wrapper.text()).not.toContain('EDITOR')
   })
 
-  it('filters variables by name', async () => {
+  it('searches names and expanded values and reports result count', async () => {
     installFetch()
     const wrapper = mountView()
     await flushPromises()
@@ -209,6 +272,119 @@ describe('EnvView', () => {
     expect(wrapper.findAll('[data-testid="env-row"]')).toHaveLength(1)
     expect(wrapper.text()).toContain('PATH')
     expect(wrapper.text()).not.toContain('EDITOR')
+
+    await wrapper.find('[data-testid="env-search"]').setValue('Windows\\System32')
+
+    expect(wrapper.findAll('[data-testid="env-row"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="env-result-count"]').text()).toContain('1')
+    await wrapper.find('[data-testid="env-search"]').setValue('no-such-value')
+    expect(wrapper.find('[data-testid="env-no-match"]').exists()).toBe(true)
+  })
+
+  it('filters to secret variables and PATH variables', async () => {
+    installFetch()
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="env-filter-secret"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="env-row"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('API_KEY')
+
+    await wrapper.find('[data-testid="env-filter-secret"]').trigger('click')
+    await wrapper.find('[data-testid="env-filter-path"]').trigger('click')
+    expect(wrapper.findAll('[data-testid="env-row"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('PATH')
+  })
+
+  it('keeps an empty PATH visible in the path-only filter', async () => {
+    const userScope = snapshot.scopes[0]
+    const machineScope = snapshot.scopes[1]
+    if (!userScope || !machineScope) {
+      throw new Error('test snapshot must contain both Windows scopes')
+    }
+    installFetch({
+      '/api/env': {
+        ...snapshot,
+        scopes: [
+          {
+            ...userScope,
+            variables: userScope.variables.map((variable) =>
+              variable.name === 'PATH'
+                ? { ...variable, value: '', expanded_value: '', entries: [] }
+                : variable,
+            ),
+          },
+          machineScope,
+        ],
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="env-filter-path"]').trigger('click')
+
+    expect(wrapper.findAll('[data-testid="env-row"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="env-path-summary"]').text()).toContain('0 项')
+  })
+
+  it('filters user variables overridden by machine scope', async () => {
+    const userScope = snapshot.scopes[0]
+    const machineScope = snapshot.scopes[1]
+    if (!userScope || !machineScope) {
+      throw new Error('test snapshot must contain both Windows scopes')
+    }
+    installFetch({
+      '/api/env': {
+        ...snapshot,
+        scopes: [
+          userScope,
+          {
+            ...machineScope,
+            variables: [
+              ...machineScope.variables,
+              {
+                name: 'EDITOR',
+                value: 'code',
+                expanded_value: 'code',
+                is_secret: false,
+                registry_type: 'REG_SZ',
+                entries: [],
+              },
+            ],
+          },
+        ],
+      },
+    })
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="env-filter-overridden"]').trigger('click')
+
+    expect(wrapper.findAll('[data-testid="env-row"]')).toHaveLength(1)
+    expect(wrapper.text()).toContain('EDITOR')
+  })
+
+  it('expands one variable row and shows PATH detail actions', async () => {
+    const calls = installFetch()
+    const wrapper = mountView()
+    await flushPromises()
+
+    expect(wrapper.find('[data-testid="env-path-summary"]').exists()).toBe(true)
+    expect(wrapper.findAll('[data-testid="path-chip"]')).toHaveLength(0)
+    await wrapper.findAll('[data-testid="env-expand-row"]')[2]?.trigger('click')
+
+    expect(wrapper.find('[data-testid="env-row-details"]').text()).toContain('REG_EXPAND_SZ')
+    expect(wrapper.find('[data-testid="env-row-details"]').text()).toContain('C:\\Windows\\System32')
+    expect(wrapper.findAll('[data-testid="path-entry-row"]')).toHaveLength(2)
+    await wrapper.find('[data-testid="open-env-path"]').trigger('click')
+    await flushPromises()
+    expect(calls.some((call) => call.path === '/api/env/open-path' && call.method === 'POST')).toBe(
+      true,
+    )
+
+    await wrapper.findAll('[data-testid="env-expand-row"]')[1]?.trigger('click')
+    expect(wrapper.findAll('[data-testid="env-row-details"]')).toHaveLength(1)
+    expect(wrapper.find('[data-testid="path-entry-row"]').exists()).toBe(false)
   })
 
   it('reveals a secret only after asking the local API, then hides it again', async () => {
@@ -221,21 +397,27 @@ describe('EnvView', () => {
 
     expect(calls.some((call) => call.path.startsWith('/api/env/variable'))).toBe(true)
     expect(wrapper.text()).toContain('sk-live-1234567890')
-    expect(wrapper.find('[data-testid="toggle-reveal"]').text()).toBe('隐藏')
+    expect(wrapper.find('[data-testid="toggle-reveal"]').attributes('aria-label')).toBe(
+      '隐藏 API_KEY',
+    )
 
     await wrapper.find('[data-testid="toggle-reveal"]').trigger('click')
     expect(wrapper.text()).not.toContain('sk-live-1234567890')
-    expect(wrapper.find('[data-testid="toggle-reveal"]').text()).toBe('显示')
+    expect(wrapper.find('[data-testid="toggle-reveal"]').attributes('aria-label')).toBe(
+      '显示 API_KEY',
+    )
   })
 
-  it('copies the masked value, then the revealed value', async () => {
+  it('does not copy a secret until it is revealed', async () => {
     installFetch()
     const wrapper = mountView()
     await flushPromises()
     const clipboard = navigator.clipboard.writeText as unknown as ReturnType<typeof vi.fn>
+    const copyButton = wrapper.findAll('[data-testid="copy-value"]')[0]
 
-    await wrapper.findAll('[data-testid="copy-value"]')[0]?.trigger('click')
-    expect(clipboard).toHaveBeenLastCalledWith('sk-l••••7890')
+    expect(copyButton?.attributes('disabled')).toBeDefined()
+    await copyButton?.trigger('click')
+    expect(clipboard).not.toHaveBeenCalled()
 
     await wrapper.find('[data-testid="toggle-reveal"]').trigger('click')
     await flushPromises()
@@ -243,16 +425,44 @@ describe('EnvView', () => {
     expect(clipboard).toHaveBeenLastCalledWith('sk-live-1234567890')
   })
 
-  it('renders PATH as chips and shows the expanded entry on click', async () => {
+  it('automatically hides a revealed secret after 60 seconds', async () => {
+    vi.useFakeTimers()
     installFetch()
     const wrapper = mountView()
     await flushPromises()
 
-    const chips = wrapper.findAll('[data-testid="path-chip"]')
-    expect(chips).toHaveLength(2)
-    await chips[1]?.trigger('click')
+    await wrapper.find('[data-testid="toggle-reveal"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('sk-live-1234567890')
 
-    expect(wrapper.find('[data-testid="path-detail"]').text()).toBe('C:\\Windows\\System32')
+    await vi.advanceTimersByTimeAsync(59_999)
+    expect(wrapper.text()).toContain('sk-live-1234567890')
+    await vi.advanceTimersByTimeAsync(1)
+    expect(wrapper.text()).not.toContain('sk-live-1234567890')
+    expect(wrapper.find('[data-testid="toggle-reveal"]').attributes('aria-label')).toBe(
+      '显示 API_KEY',
+    )
+  })
+
+  it('clears revealed secrets when switching scope or refreshing', async () => {
+    const calls = installFetch()
+    const wrapper = mountView()
+    await flushPromises()
+
+    await wrapper.find('[data-testid="toggle-reveal"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('sk-live-1234567890')
+
+    await wrapper.findAll('[data-testid="scope-tab"]')[1]?.trigger('click')
+    expect(wrapper.text()).not.toContain('sk-live-1234567890')
+
+    await wrapper.findAll('[data-testid="scope-tab"]')[0]?.trigger('click')
+    await wrapper.find('[data-testid="toggle-reveal"]').trigger('click')
+    await flushPromises()
+    expect(wrapper.text()).toContain('sk-live-1234567890')
+    await wrapper.find('[data-testid="refresh-env"]').trigger('click')
+    expect(wrapper.text()).not.toContain('sk-live-1234567890')
+    expect(calls.some((call) => call.path === '/api/env?refresh=true')).toBe(true)
   })
 
   it('reports a successful native editor launch', async () => {

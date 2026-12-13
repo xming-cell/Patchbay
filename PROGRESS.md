@@ -4,12 +4,12 @@
 > 已完成的事看 `git log` 和各卡的 `spec.md`。
 
 ## 当前状态
-- 024 WSL 数据源完成（2026-12-12）：`/ports`、`/env`、`/packages` 已按 Windows / WSL:发行版 分组；WSL 缺失或单发行版失败降级，不影响 Windows 快照。全量验收通过（backend 409 passed, 1 skipped；frontend 24 文件 130 passed）。
-- 最后更新：2026-12-12
+- 025 `/env` 重做完成（2026-12-13）：增加变量元数据、安全打开 PATH 目录及紧凑搜索/筛选/详情界面；全量验收通过（backend 420 passed, 1 skipped；frontend 24 文件 135 passed）。
+- 最后更新：2026-12-13
 
 ## 未决问题
-- Windows 实机未验 `wsl.exe -d/-e` 与 PyInstaller 打包；联网环境仍需实机确认。
+- Windows 实机未验 `wsl.exe -d/-e`、Explorer/WSL UNC 打开与 PyInstaller 打包；当前环境无浏览器，未做真实窗口截图确认。
 - 连通检测 + Doctor `protection` 恒 fail（015 拍板复用时确认）仍未修，另开卡。
 
 ## 下一步
-- 提交 024；提交后按 `plan2.md` 顺序继续后续卡。
+- 完成最终代码审查与 025 收卡提交；之后按 `plan2.md` 顺序继续后续卡。

@@ -31,6 +31,8 @@ class PathEntry(BaseModel):
 
     raw: str
     expanded: str
+    duplicate: bool
+    exists: bool | None
 
 
 class EnvVariable(BaseModel):
@@ -38,7 +40,9 @@ class EnvVariable(BaseModel):
 
     name: str
     value: str
+    expanded_value: str
     is_secret: bool
+    registry_type: str | None
     entries: list[PathEntry] = Field(default_factory=list)
 
 
@@ -86,4 +90,19 @@ class OpenEditorResult(BaseModel):
 
     opened: bool
     fallback: bool
+    message: str
+
+
+class OpenPathRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    path: str = Field(min_length=1, max_length=32767)
+    source: EnvSourceName
+    distro: str = Field(default="", max_length=128)
+
+
+class OpenPathResult(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    opened: bool
     message: str

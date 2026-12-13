@@ -97,6 +97,21 @@ def test_snapshot_returns_both_scopes_and_masks_secrets(api: ApiClient) -> None:
     assert "sk-live-1234567890" not in response.text
 
 
+def test_snapshot_does_not_leak_secrets_referenced_by_path(api: ApiClient) -> None:
+    api.source.scopes[EnvScopeName.USER] = [
+        raw for raw in api.source.scopes[EnvScopeName.USER] if raw.name != "PATH"
+    ] + [RawEnvVar("PATH", r"%API_KEY%\bin")]
+
+    response = api.client.get("/api/env", headers=api.headers)
+
+    assert response.status_code == 200
+    assert "sk-live-1234567890" not in response.text
+    body = response.json()
+    user = {item["name"]: item for item in body["scopes"][0]["variables"]}
+    assert user["PATH"]["expanded_value"] == "••••••••\\bin"
+    assert user["PATH"]["entries"][0]["expanded"] == "••••••••\\bin"
+
+
 def test_snapshot_adds_separate_wsl_scope_and_masks_wsl_secret(api: ApiClient) -> None:
     wsl = FakeWslEnv()
     wsl.distros = ["Ubuntu-24.04", "Debian"]
@@ -228,12 +243,67 @@ def test_open_editor_falls_back_on_unsupported_platform(api: ApiClient) -> None:
     assert response.json()["fallback"] is True
 
 
+def test_open_path_keeps_windows_path_as_single_value(api: ApiClient) -> None:
+    path = r"C:\Program Files\Tools & Scripts"
+
+    response = api.client.post(
+        "/api/env/open-path",
+        json={"path": path, "source": "windows"},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 200
+    assert response.json() == {"opened": True, "message": "已在资源管理器中打开目录。"}
+    assert api.source.opened_paths == [path]
+
+
+def test_open_path_converts_wsl_absolute_path_to_unc(api: ApiClient) -> None:
+    response = api.client.post(
+        "/api/env/open-path",
+        json={
+            "path": "/home/dev/tool & scripts",
+            "source": "wsl",
+            "distro": "Debian",
+        },
+        headers=api.headers,
+    )
+
+    assert response.status_code == 200
+    assert api.source.opened_paths == [r"\\wsl.localhost\Debian\home\dev\tool & scripts"]
+
+
+def test_open_path_rejects_relative_path(api: ApiClient) -> None:
+    response = api.client.post(
+        "/api/env/open-path",
+        json={"path": "relative/path", "source": "windows"},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "env_path_invalid"
+
+
+def test_open_path_rejects_unsupported_environment_source(api: ApiClient) -> None:
+    api.source.supported = False
+
+    response = api.client.post(
+        "/api/env/open-path",
+        json={"path": r"C:\Tools", "source": "windows"},
+        headers=api.headers,
+    )
+
+    assert response.status_code == 400
+    assert response.json()["code"] == "env_unsupported"
+    assert api.source.opened_paths == []
+
+
 def test_every_env_endpoint_requires_token(api: ApiClient) -> None:
     endpoints = [
         ("GET", "/api/env"),
         ("GET", "/api/env/variable?scope=user&name=API_KEY"),
         ("GET", "/api/env/export"),
         ("POST", "/api/env/open-editor"),
+        ("POST", "/api/env/open-path"),
     ]
     for method, path in endpoints:
         response = api.client.request(method, path)

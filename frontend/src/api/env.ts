@@ -6,12 +6,16 @@ export type EnvScopeName = 'user' | 'machine' | 'wsl'
 export interface PathEntry {
   raw: string
   expanded: string
+  duplicate: boolean
+  exists: boolean | null
 }
 
 export interface EnvVariable {
   name: string
   value: string
+  expanded_value: string
   is_secret: boolean
+  registry_type: string | null
   entries: PathEntry[]
 }
 
@@ -47,6 +51,11 @@ export interface RevealedEnvVariable {
 export interface OpenEditorResult {
   opened: boolean
   fallback: boolean
+  message: string
+}
+
+export interface OpenPathResult {
+  opened: boolean
   message: string
 }
 
@@ -105,5 +114,17 @@ export function openEnvEditor(): Promise<OpenEditorResult> {
   return call<OpenEditorResult>('/api/env/open-editor', {
     method: 'POST',
     headers: authHeaders(false),
+  })
+}
+
+export function openEnvPath(
+  path: string,
+  source: 'windows' | 'wsl',
+  distro: string = '',
+): Promise<OpenPathResult> {
+  return call<OpenPathResult>('/api/env/open-path', {
+    method: 'POST',
+    headers: authHeaders(true),
+    body: JSON.stringify({ path, source, distro }),
   })
 }

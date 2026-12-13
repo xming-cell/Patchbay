@@ -23,6 +23,7 @@ EDITOR_ARGV = ("rundll32.exe", "sysdm.cpl,EditEnvironmentVariables")
 class RawEnvVar:
     name: str
     value: str
+    registry_type: str | None = None
 
 
 class EnvSource(Protocol):
@@ -34,6 +35,8 @@ class EnvSource(Protocol):
 
     def open_editor(self) -> None: ...
 
+    def open_path(self, path: str) -> None: ...
+
 
 class UnsupportedEnvSource:
     """Non-Windows fallback: the page renders a tutorial instead of a table."""
@@ -44,6 +47,10 @@ class UnsupportedEnvSource:
         return []
 
     def open_editor(self) -> None:
+        raise OSError("当前系统不是 Windows")
+
+    def open_path(self, path: str) -> None:
+        del path
         raise OSError("当前系统不是 Windows")
 
 
@@ -67,20 +74,38 @@ class WindowsEnvSource:
 
         with key:
             values: list[RawEnvVar] = []
+            type_names = {
+                getattr(winreg, attribute): attribute
+                for attribute in dir(winreg)
+                if attribute.startswith("REG_") and isinstance(getattr(winreg, attribute), int)
+            }
             index = 0
             while True:
                 try:
-                    name, value, _kind = winreg.EnumValue(key, index)
+                    name, value, kind = winreg.EnumValue(key, index)
                 except OSError:
                     break
                 index += 1
                 if isinstance(name, str) and isinstance(value, str):
-                    values.append(RawEnvVar(name=name, value=value))
+                    values.append(
+                        RawEnvVar(
+                            name=name,
+                            value=value,
+                            registry_type=type_names.get(kind, f"REG_TYPE_{kind}"),
+                        )
+                    )
             return values
 
     def open_editor(self) -> None:
         subprocess.Popen(
             list(EDITOR_ARGV),
+            shell=False,
+            close_fds=True,
+        )
+
+    def open_path(self, path: str) -> None:
+        subprocess.Popen(
+            ["explorer.exe", path],
             shell=False,
             close_fds=True,
         )

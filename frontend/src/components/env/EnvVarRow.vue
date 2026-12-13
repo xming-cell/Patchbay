@@ -1,26 +1,24 @@
 <script setup lang="ts">
-import { ref } from 'vue'
-
-import type { EnvVariable } from '../../api/env'
+import type { EnvScope, EnvVariable } from '../../api/env'
+import EnvPathEntries from './EnvPathEntries.vue'
+import EnvVariableDetails from './EnvVariableDetails.vue'
 
 interface Props {
   variable: EnvVariable
+  scope: EnvScope
   revealedValue: string | null
   copiedName: string | null
+  expanded: boolean
 }
 
 const props = defineProps<Props>()
 
 const emit = defineEmits<{
+  toggle: [name: string]
   reveal: [name: string]
   copy: [value: string, name: string]
+  openPath: [path: string]
 }>()
-
-const openEntry = ref<number | null>(null)
-
-function toggleEntry(index: number): void {
-  openEntry.value = openEntry.value === index ? null : index
-}
 
 function displayedValue(): string {
   return props.revealedValue ?? props.variable.value
@@ -29,108 +27,155 @@ function displayedValue(): string {
 
 <template>
   <tr class="env-row" data-testid="env-row">
-    <th scope="row" class="name">{{ variable.name }}</th>
-    <td class="value">
-      <template v-if="variable.entries.length > 0">
-        <div class="chips">
-          <button
-            v-for="(entry, index) in variable.entries"
-            :key="entry.raw + '|' + entry.expanded + '|' + index"
-            type="button"
-            class="chip"
-            data-testid="path-chip"
-            :title="entry.expanded"
-            @click="toggleEntry(index)"
-          >
-            {{ entry.raw }}
-          </button>
-        </div>
-        <p v-if="openEntry !== null" class="path-detail" data-testid="path-detail">
-          {{ variable.entries[openEntry]?.expanded }}
-        </p>
-      </template>
-      <code v-else class="plain" data-testid="env-value">{{ displayedValue() }}</code>
+    <th scope="row" class="name-cell">
+      <code :title="variable.name">{{ variable.name }}</code>
       <span v-if="variable.is_secret" class="secret-badge">密钥</span>
+    </th>
+    <td class="value-cell">
+      <EnvPathEntries
+        v-if="variable.name.toUpperCase() === 'PATH'"
+        :entries="variable.entries"
+        display="summary"
+        :expanded="expanded"
+        @toggle="emit('toggle', variable.name)"
+      />
+      <code v-else class="value" :title="displayedValue()">{{ displayedValue() }}</code>
     </td>
-    <td>
+    <td class="action-cell">
       <button
         v-if="variable.is_secret"
         type="button"
+        class="icon-button"
+        :aria-label="revealedValue === null ? `显示 ${variable.name}` : `隐藏 ${variable.name}`"
+        :title="revealedValue === null ? '显示密钥' : '隐藏密钥'"
         data-testid="toggle-reveal"
         @click="emit('reveal', variable.name)"
       >
-        {{ revealedValue === null ? '显示' : '隐藏' }}
+        {{ revealedValue === null ? '◉' : '◎' }}
       </button>
-    </td>
-    <td>
       <button
         type="button"
+        class="icon-button"
+        :aria-label="`复制 ${variable.name}`"
+        :title="copiedName === variable.name ? '已复制' : '复制完整值'"
+        :disabled="variable.is_secret && revealedValue === null"
         data-testid="copy-value"
         @click="emit('copy', displayedValue(), variable.name)"
       >
-        {{ copiedName === variable.name ? '已复制' : '复制' }}
+        {{ copiedName === variable.name ? '✓' : '⧉' }}
       </button>
+      <button
+        type="button"
+        class="icon-button"
+        :aria-label="expanded ? `收起 ${variable.name} 详情` : `展开 ${variable.name} 详情`"
+        :title="expanded ? '收起详情' : '展开详情'"
+        data-testid="env-expand-row"
+        :aria-expanded="expanded"
+        @click="emit('toggle', variable.name)"
+      >
+        {{ expanded ? '⌃' : '⌄' }}
+      </button>
+    </td>
+  </tr>
+  <tr v-if="expanded" class="detail-row" data-testid="env-row-details">
+    <td colspan="3">
+      <EnvVariableDetails
+        :variable="variable"
+        :scope="scope"
+        :revealed-value="revealedValue"
+        @copy="(value, name) => emit('copy', value, name)"
+        @open-path="emit('openPath', $event)"
+      />
     </td>
   </tr>
 </template>
 
 <style scoped>
-.env-row th,
-.env-row td {
-  padding: 0.55rem 0.6rem;
-  border-bottom: thin solid var(--border);
-  vertical-align: top;
-  text-align: left;
+.env-row {
+  block-size: var(--row-h-lg);
 }
 
-.name {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  font-weight: 600;
-  color: var(--text-h);
+.env-row th,
+.env-row td {
+  block-size: var(--row-h-lg);
+  padding: 0 var(--sp-3);
+  border-block-end: var(--bw) solid var(--border);
+  text-align: start;
+  vertical-align: middle;
+}
+
+.name-cell {
+  inline-size: var(--pane-list-w);
+  overflow: hidden;
+  text-overflow: ellipsis;
   white-space: nowrap;
 }
 
+.name-cell code,
 .value {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.4rem;
-  align-items: baseline;
-}
-
-.plain {
-  font-family: var(--mono);
-  font-size: 0.8125rem;
-  overflow-wrap: anywhere;
-}
-
-.chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.3rem;
-}
-
-.chip {
-  padding: 0.1rem 0.4rem;
-  border: thin solid var(--border);
-  border-radius: var(--r-pill);
-  background: var(--code-bg);
-  font-family: var(--mono);
-  font-size: 0.75rem;
-}
-
-.path-detail {
-  flex-basis: 100%;
-  margin: 0.2rem 0 0;
-  font-family: var(--mono);
-  font-size: 0.75rem;
-  color: var(--text);
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
 }
 
 .secret-badge {
-  padding: 0 0.35rem;
-  border: thin solid var(--accent-border);
-  border-radius: 0.25rem;
-  font-size: 0.7rem;
+  margin-inline-start: var(--sp-2);
+  padding-inline: var(--sp-1);
+  border: var(--bw) solid var(--accent-border);
+  border-radius: var(--r-sm);
+  color: var(--text-dim);
+  font-size: var(--fs-xs);
+}
+
+.value-cell {
+  min-inline-size: 0;
+  overflow: hidden;
+}
+
+.value {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.action-cell {
+  inline-size: calc(var(--row-h-lg) + var(--row-h-lg));
+  white-space: nowrap;
+}
+
+.icon-button {
+  inline-size: var(--sp-6);
+  block-size: var(--sp-6);
+  margin-inline-start: var(--sp-1);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-sm);
+  background: transparent;
+  color: var(--text);
+}
+
+.icon-button:hover:not(:disabled) {
+  background: var(--surface-2);
+}
+
+.icon-button:disabled {
+  opacity: 0.4;
+}
+
+.detail-row > td {
+  padding: var(--sp-3);
+  border-block-end: var(--bw) solid var(--border);
+  background: var(--surface-2);
+}
+
+@media (max-width: 40rem) {
+  .name-cell {
+    inline-size: 9rem;
+  }
+
+  .env-row th,
+  .env-row td {
+    padding-inline: var(--sp-2);
+  }
 }
 </style>

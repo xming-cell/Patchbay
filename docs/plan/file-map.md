@@ -3,7 +3,7 @@
 > 由 `uv run python scripts/map.py` 从各卡的 `specs/<卡>/log.md` 合并生成。
 > 修 bug 的顺序：本表查文件 -> 拿到卡号与关键位置 -> 读 `specs/<卡>/spec.md`。
 > 「关键位置」是那一行代码的行号区间或函数名，直接按它读，不要整文件重读。
-> 覆盖 29 张卡、579 行。
+> 覆盖 30 张卡、600 行。
 
 | 文件 | 卡 | 动作 | 作用 | 关键位置 |
 |---|---|---|---|---|
@@ -42,6 +42,7 @@
 | PROGRESS.md | 021 | 修改 | 收卡时更新为当前状态 | 当前状态 / 下一步 |
 | PROGRESS.md | 022 | 修改 | 收卡时更新为当前状态和下一步 | 三块固定结构 |
 | PROGRESS.md | 023 | 修改 | 当前状态换成 023，未决问题补改断言记录 |  |
+| PROGRESS.md | 025 | 修改 | 收卡时更新为当前状态 | 当前状态 / 下一步 |
 | README.md | 001 | 新建 | 项目说明与本地启动方式 |  |
 | README.md | 002 | 修改 | v7 范围与限制 |  |
 | README.md | 011 | 修改 | 便携版启动、数据/日志、SmartScreen、更新、剧本链接 |  |
@@ -62,6 +63,7 @@
 | backend/src/app/api/doctor.py | 004 | 新建 | `GET /api/doctor/probes` 能力清单 |  |
 | backend/src/app/api/env.py | 005 | 新建 | `GET /api/env`、`GET /api/env/variable`、`GET /api/env/export`、`POST /api/env/open-editor` |  |
 | backend/src/app/api/env.py | 024 | 修改 | 合并 Windows 与 WSL 环境变量并支持 WSL 密钥揭示 | `get_env_service()` |
+| backend/src/app/api/env.py | 025 | 修改 | 增加本地认证保护的打开目录路由 | `open_environment_path()` |
 | backend/src/app/api/health.py | 001 | 新建 | `GET /api/health` 返回 `{"status":"ok"}` |  |
 | backend/src/app/api/history.py | 010 | 新建 | `/api/history` 列表、详情、归档、取消归档；Bearer 校验 |  |
 | backend/src/app/api/packages.py | 018 | 新建 | 鉴权后的 `/api/packages` GET、全量刷新与单管理器重试 | `read_packages()` |
@@ -115,6 +117,7 @@
 | backend/src/app/repositories/secrets.py | 017e | 修改 | 删除注释中的 macOS 支持暗示 | 模块文档 |
 | backend/src/app/repositories/tool_config_probe.py | 019 | 新建 | 只读探测：JSON 文件读取、CC Switch provider 计数 | `read_json_file()` / `count_providers()` |
 | backend/src/app/repositories/windows_env.py | 005 | 新建 | winreg 读 HKCU / HKLM 两套环境变量，固定 argv 打开系统对话框；非 Windows 空实现 |  |
+| backend/src/app/repositories/windows_env.py | 025 | 修改 | 读取注册表类型并安全打开 PATH 目录 | `RawEnvVar` / `WindowsEnvSource` |
 | backend/src/app/repositories/wsl_probe.py | 024 | 修改 | 发行版缓存、端口/环境变量读取与固定执行器 | `WslCliProbe` |
 | backend/src/app/repositories/wsl_probe.py（待建） | 017d | 新建 | 调 wsl.exe 枚举发行版、解析 ss、在 WSL 内 kill | `WslCliProbe.snapshot()` / `kill()` |
 | backend/src/app/schemas/chat.py | 007 | 新建 | 事件与会话的 Pydantic 模型 |  |
@@ -124,6 +127,7 @@
 | backend/src/app/schemas/chat.py | 014 | 修改 | 新增 ThinkingDelta 事件并进 ChatEvent 联合 |  |
 | backend/src/app/schemas/env.py | 005 | 新建 | EnvScope / EnvVariable / PathEntry / 导出 / open-editor 的 Pydantic 模型 |  |
 | backend/src/app/schemas/env.py | 024 | 修改 | Env scope 增加 source/distro 与 warnings | `EnvScope` / `EnvSnapshot` |
+| backend/src/app/schemas/env.py | 025 | 修改 | 为变量与 PATH 条目补充重做页面所需的类型化元数据 | `PathEntry` / `EnvVariable` |
 | backend/src/app/schemas/history.py | 010 | 新建 | 历史列表/详情/消息/归档响应的 Pydantic 模型 |  |
 | backend/src/app/schemas/packages.py | 018 | 新建 | 包生态、管理器状态、包行与快照的 wire models | `PackageRow` / `PackagesSnapshot` |
 | backend/src/app/schemas/packages.py | 024 | 修改 | 包行与生态快照增加 source/distro/warnings | `PackageRow` / `PackageEcosystemSnapshot` |
@@ -150,6 +154,7 @@
 | backend/src/app/services/doctor.py | 004 | 新建 | 四项探测 + 保护探测，SDK 常驻 client，超时与并发锁 |  |
 | backend/src/app/services/env_vars.py | 005 | 新建 | 排序、密钥判定与打码、PATH 拆条与展开、导出、reveal / open-editor 规则 |  |
 | backend/src/app/services/env_vars.py | 024 | 修改 | 合并 Windows 与逐发行版 WSL 环境变量 | `EnvVarsService.snapshot()` |
+| backend/src/app/services/env_vars.py | 025 | 修改 | 安全展开密钥引用并生成限时 PATH 元数据 | `_lookup()` / `_bounded_isdir()` / `split_path()` |
 | backend/src/app/services/history.py | 010 | 新建 | 历史业务规则：快照、归档、状态迁移、只读降级、回放数据组装 |  |
 | backend/src/app/services/packages.py | 018 | 新建 | 并发采集、局部降级、排序与 60s 缓存 | `PackagesService.snapshot()` |
 | backend/src/app/services/packages.py | 024 | 修改 | 合并 Windows 与逐发行版包快照并隔离失败 | `PackagesService._add_wsl()` |
@@ -171,6 +176,7 @@
 | backend/tests/support.py | 008 | 修改 | 抽出可复用的 fake registry / client / 消息构造器 |  |
 | backend/tests/support.py | 009 | 修改 | 测试 Profile 可配置 model_map，供覆盖用例使用 |  |
 | backend/tests/support.py | 010 | 改 | 增加历史场景开关，注入真实 HistoryService |  |
+| backend/tests/support.py | 025 | 修改 | 为 API 测试假环境源提供打开目录边界 | `FakeEnvSource.open_path()` |
 | backend/tests/test_app_api.py | 011 | 新建 | 版本号、鉴权、shutdown、版本与 pyproject 一致 |  |
 | backend/tests/test_build_win.py | 011 | 新建 | 构建参数、zip 命名、非 Windows 拒绝的纯函数测试 |  |
 | backend/tests/test_cc_switch_import.py | 004 | 新建 | 两类 auth 样本、`*_NAME` 忽略、DB 哈希不变（fixture 库） |  |
@@ -192,7 +198,9 @@
 | backend/tests/test_doctor.py | 004 | 新建 | 四项探测结构、保护 deny、超时/无凭据/忙碌（假 SDK） |  |
 | backend/tests/test_env_api.py | 005 | 新建 | 真实路由的鉴权、响应形状、错误体、依赖注入假 source |  |
 | backend/tests/test_env_api.py | 024 | 修改 | WSL scope、密钥遮罩与失败降级测试 | 新增 env API 用例 |
+| backend/tests/test_env_api.py | 025 | 修改 | 验证目录打开路由与参数边界 | 新增 open-path 用例 |
 | backend/tests/test_env_vars.py | 005 | 新建 | 假 env source 测打码 / PATH / 导出 / reveal / open-editor 回退 |  |
+| backend/tests/test_env_vars.py | 025 | 修改 | 验证元数据、PATH 分隔符与限时未知状态 | PATH 与快照用例 |
 | backend/tests/test_health.py | 001 | 新建 | health 端点测试 |  |
 | backend/tests/test_history_api.py | 010 | 新建 | 列表过滤、详情、404、401、归档 409 |  |
 | backend/tests/test_history_repository.py | 010 | 新建 | 建表、迁移、备份、损坏、幂等归档 |  |
@@ -271,6 +279,7 @@
 | docs/plan/file-map.md | 022 | 修改 | 收卡时由脚本重建任务卡地图 | 自动生成 |
 | docs/plan/file-map.md | 023 | 修改 | `map.py` 自动重建（并入本卡 12 行文件表） |  |
 | docs/plan/file-map.md | 024 | 修改 | 重建任务文件地图 | map.py 自动生成 |
+| docs/plan/file-map.md | 025 | 修改 | 由 `scripts/map.py` 更新任务卡地图 | 自动生成 |
 | docs/plan/frontend-plan.md | 001 | 新建 | 前端 IA / 线框 / tokens 三章 |  |
 | docs/plan/frontend-plan.md | 002 | 修改 | v7 权限/配置边界的 UI 说明 |  |
 | docs/plan/frontend-plan.md | 004 | 修改 | 标注 `/config` 是 004 自测页、006 收进抽屉 |  |
@@ -289,6 +298,8 @@
 | docs/spikes/chat-runtime.md | 003 | 修改 | 追加 §9 SDK 常驻/保护/进程树实测 |  |
 | docs/superpowers/plans/2026-12-09-core-flow.md | 020 | 新建 | 本卡分步实现计划 | Tasks 1–2 |
 | docs/superpowers/plans/2026-12-12-wsl-data-source.md | 024 | 新建 | 保存 024 执行计划与任务切分 | 任务拆分与验收 |
+| docs/superpowers/plans/2026-12-13-env-redesign.md | 025 | 新建 | 记录按测试先行的实现任务 | 实施任务 |
+| docs/superpowers/specs/2026-12-13-env-redesign-design.md | 025 | 新建 | 记录方案取舍与 UI/数据约束 | 设计 |
 | frontend/index.html | 001 | 新建 | Vite 入口 HTML |  |
 | frontend/index.html | 006 | 修改 | 中文 lang + Patchbay title |  |
 | frontend/package.json | 001 | 新建 | 前端依赖与脚本（type-check / lint / vitest） |  |
@@ -322,6 +333,7 @@
 | frontend/src/__tests__/ConfigView.spec.ts | 023 | 修改 | 标签切换、无鉴权隐藏、无鉴权保存不带 secret |  |
 | frontend/src/__tests__/EnvView.spec.ts | 005 | 新建 | 两个 scope、打码、reveal、复制、PATH chips、open-editor 回退、导出 |  |
 | frontend/src/__tests__/EnvView.spec.ts | 024 | 修改 | WSL scope 与 warning 页面测试 | 新增 EnvView 用例 |
+| frontend/src/__tests__/EnvView.spec.ts | 025 | 修改 | 覆盖搜索、筛选、行详情与密钥安全交互 | `EnvView` 行为用例 |
 | frontend/src/__tests__/FilePicker.spec.ts | 023 | 新建 | 列表、过滤、下钻、相对路径、根目录上级禁用 |  |
 | frontend/src/__tests__/HistoryStore.spec.ts | 010 | 新建 | 筛选、归档幂等、恢复失败状态 |  |
 | frontend/src/__tests__/HistoryView.spec.ts | 010 | 新建 | 列表/空态/归档/只读降级/继续跳转 |  |
@@ -354,6 +366,7 @@
 | frontend/src/api/client.ts | 017c | 修改 | 401 时清 token 并标记未授权 | `requestJson` 的 `!response.ok` 分支 |
 | frontend/src/api/env.ts | 005 | 新建 | Env 快照 / reveal / open-editor / export 的请求与类型 |  |
 | frontend/src/api/env.ts | 024 | 修改 | 增加 Env source/distro/warnings 与 WSL reveal 查询 | `EnvScope` / `revealEnvVariable()` |
+| frontend/src/api/env.ts | 025 | 修改 | 扩展响应类型并调用打开目录 API | `PathEntry` / `openEnvPath()` |
 | frontend/src/api/history.ts | 010 | 新建 | 历史列表/详情/归档/取消归档的 fetch 封装 |  |
 | frontend/src/api/packages.ts | 018 | 新建 | 包快照类型与 API 调用 / 错误归一，支持单管理器重试 | `fetchPackages()` |
 | frontend/src/api/packages.ts | 024 | 修改 | 增加包 source/distro/warnings 类型 | package snapshot 类型 |
@@ -388,11 +401,15 @@
 | frontend/src/components/config/ConfigDrawer.vue | 022 | 修改 | 承载抽屉关闭拦截并把关闭请求交给配置视图 | `onClose()` / `requestClose` |
 | frontend/src/components/config/ProfileForm.vue | 015 | 新建 | 从 ConfigView 抽出的配置表单：字段、校验、提交按钮，抽屉与向导共用 |  |
 | frontend/src/components/config/ProfileForm.vue | 022 | 修改 | 移除表内默认入口并向父组件报告脏状态 | `emit('dirty')` / `watch(form)` |
+| frontend/src/components/env/EnvPathEntries.vue | 025 | 新建 | 展示 PATH 摘要及条目表、复制与打开动作 | `summary()` / `existenceLabel()` |
 | frontend/src/components/env/EnvScopePanel.vue | 005 | 新建 | 单个 scope 的表格、warnings 与空态 |  |
 | frontend/src/components/env/EnvScopePanel.vue | 006 | 修改 | visually-hidden 的 1px 改用 --bw |  |
 | frontend/src/components/env/EnvScopePanel.vue | 024 | 修改 | 显示 WSL 发行版来源 | `scopeLabel()` |
+| frontend/src/components/env/EnvScopePanel.vue | 025 | 修改 | 渲染紧凑来源表与单行展开状态 | `expandedName` / table |
 | frontend/src/components/env/EnvVarRow.vue | 005 | 新建 | 一行变量：打码、显示 / 隐藏、复制、PATH chips 与详情 |  |
 | frontend/src/components/env/EnvVarRow.vue | 006 | 修改 | chip 的 999px 改用 --r-pill |  |
+| frontend/src/components/env/EnvVarRow.vue | 025 | 修改 | 渲染紧凑变量行、值摘要和详情触发器 | 44px row / actions |
+| frontend/src/components/env/EnvVariableDetails.vue | 025 | 新建 | 展示完整变量值、范围、注册表类型与展开值 | detail fields |
 | frontend/src/components/env/TutorialDialog.vue | 005 | 新建 | 非 Windows / 打开失败时的教程弹窗 |  |
 | frontend/src/components/history/HistoryList.vue | 010 | 新建 | 历史行、状态、日期、Profile·模型、继续按钮 |  |
 | frontend/src/components/history/HistoryReplay.vue | 010 | 新建 | 只读消息流与工具卡片回放 |  |
@@ -484,6 +501,7 @@
 | frontend/src/views/EnvView.vue | 006 | 修改 | tab 的 999px 改用 --r-pill |  |
 | frontend/src/views/EnvView.vue | 021 | 修改 | 接入 PageHeader 和共享加载/错误状态 | `<PageHeader>` / `<PageState>` |
 | frontend/src/views/EnvView.vue | 024 | 修改 | 展示 WSL scope 与 warning | Env snapshot 渲染 |
+| frontend/src/views/EnvView.vue | 025 | 修改 | 完成工具条、过滤、揭示计时及刷新清理 | `filteredVariables` / `toggleReveal()` |
 | frontend/src/views/HistoryView.vue | 010 | 新建 | `/history` 页面：列表 + 只读回放 + 归档切换 |  |
 | frontend/src/views/HomeView.vue | 001 | 新建 | 首页，显示 `Health: ok` |  |
 | frontend/src/views/PackagesView.vue | 018 | 新建 | 分类、管理器筛选、搜索、刷新、局部错误与单管理器重试 | `load()` / retry |
@@ -560,6 +578,8 @@
 | specs/023-composer-file-picker/spec.md | 023 | 新建 | 本卡需求、边界、验收记录 |  |
 | specs/024-wsl-data-source/log.md | 024 | 修改 | 校正实际文件与消耗 | 本卡文件地图 |
 | specs/024-wsl-data-source/spec.md | 024 | 修改 | 勾选 DoD并记录验收 | 本卡需求与验收 |
+| specs/025-env-redesign/log.md | 025 | 新建 | 登记预测触及文件与关键位置 | 本卡文件地图 |
+| specs/025-env-redesign/spec.md | 025 | 新建 | 定义 `/env` 重做目标、DoD、范围与验收记录 | 本卡需求 |
 | specs/CURRENT | 003 | 修改 | 指向 003 |  |
 | specs/CURRENT | 004 | 修改 | 指向 004 |  |
 | specs/CURRENT | 005 | 修改 | 指向 005 |  |
@@ -584,5 +604,6 @@
 | specs/CURRENT | 022 | 修改 | 指向当前任务卡 022 | 单行 |
 | specs/CURRENT | 023 | 修改 | 指向 023 |  |
 | specs/CURRENT | 024 | 修改 | 当前卡切换到 024 | 单行目录名 |
+| specs/CURRENT | 025 | 修改 | 指向当前任务卡 025 | 单行 |
 | specs/_template/log.md | 017b | 改 | 文件表加「关键位置」列 | 表头 7-9 行 |
 | specs/_template/spec.md | 017b | 改 | 加「实现要点」小节 | 全文 39 行 |

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import sys
+from threading import Event, Thread
 
 import pytest
 from support import FakeEnvSource
@@ -89,6 +90,27 @@ def test_snapshot_masks_secret_values_in_both_scopes() -> None:
     assert "abcdef1234567890" not in snapshot.model_dump_json()
 
 
+def test_snapshot_and_export_redact_secrets_referenced_by_path() -> None:
+    secret_value = "sk-live-path-reference-123456"
+    service = EnvVarsService(
+        _source(
+            user=[
+                RawEnvVar("API_TOKEN", secret_value),
+                RawEnvVar("PATH", r"%API_TOKEN%\bin"),
+            ]
+        )
+    )
+
+    snapshot = service.snapshot()
+    export = service.export()
+    path = next(item for item in snapshot.scopes[0].variables if item.name == "PATH")
+
+    assert path.expanded_value == "••••••••\\bin"
+    assert path.entries[0].expanded == "••••••••\\bin"
+    assert secret_value not in snapshot.model_dump_json()
+    assert secret_value not in export.model_dump_json()
+
+
 def test_snapshot_sorts_variables_by_name() -> None:
     service = EnvVarsService(
         _source(
@@ -133,6 +155,117 @@ def test_path_name_is_case_insensitive() -> None:
     path = service.snapshot().scopes[0].variables[0]
 
     assert [entry.raw for entry in path.entries] == [r"C:\One", r"D:\Two"]
+
+
+def test_snapshot_includes_registry_and_path_entry_metadata(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    monkeypatch.setattr(
+        "app.services.env_vars.os.path.isdir",
+        lambda value: not value.endswith("Missing"),
+    )
+    service = EnvVarsService(
+        _source(
+            user=[
+                RawEnvVar(
+                    "PATH",
+                    r"C:\One;c:\one;C:\Missing;%SystemRoot%\System32",
+                    "REG_EXPAND_SZ",
+                ),
+                RawEnvVar("API_KEY", "sk-live-1234567890", "REG_SZ"),
+            ],
+            machine=[RawEnvVar("SystemRoot", r"C:\Windows", "REG_SZ")],
+        )
+    )
+
+    snapshot = service.snapshot()
+
+    variables = {item.name: item for item in snapshot.scopes[0].variables}
+    path = variables["PATH"]
+    secret = variables["API_KEY"]
+    assert path.registry_type == "REG_EXPAND_SZ"
+    assert path.expanded_value == r"C:\One;c:\one;C:\Missing;C:\Windows\System32"
+    assert [entry.duplicate for entry in path.entries] == [False, True, False, False]
+    assert [entry.exists for entry in path.entries] == [True, True, False, True]
+    assert secret.registry_type == "REG_SZ"
+    assert secret.expanded_value == "sk-l••••7890"
+    assert "sk-live-1234567890" not in snapshot.model_dump_json()
+
+
+def test_wsl_path_uses_linux_separator_and_unknown_local_existence() -> None:
+    class WslSource:
+        def list_distros(self, **kwargs: object) -> list[str]:
+            return ["Debian"]
+
+        def read_env(self, distro: str, **kwargs: object) -> dict[str, str]:
+            assert distro == "Debian"
+            return {"PATH": "/usr/bin:/home/dev/bin"}
+
+    snapshot = EnvVarsService(_source(), wsl=WslSource()).snapshot()
+
+    path = snapshot.scopes[-1].variables[0]
+    assert path.registry_type is None
+    assert [entry.raw for entry in path.entries] == ["/usr/bin", "/home/dev/bin"]
+    assert [entry.exists for entry in path.entries] == [None, None]
+
+
+def test_wsl_path_does_not_stat_unc_directory_within_snapshot_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    class WslSource:
+        def list_distros(self, **kwargs: object) -> list[str]:
+            return ["Debian"]
+
+        def read_env(self, distro: str, **kwargs: object) -> dict[str, str]:
+            return {"PATH": "/home/dev/bin"}
+
+    checked: list[str] = []
+    monkeypatch.setattr("app.services.env_vars.os.name", "nt")
+    monkeypatch.setattr(
+        "app.services.env_vars.os.path.isdir",
+        lambda value: checked.append(value) or True,
+    )
+
+    snapshot = EnvVarsService(_source(), wsl=WslSource()).snapshot()
+
+    path = snapshot.scopes[-1].variables[0]
+    assert path.entries[0].exists is None
+    assert checked == []
+
+
+def test_slow_path_probe_does_not_block_snapshot_past_budget(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    probe_started = Event()
+    release_probe = Event()
+    snapshot_finished = Event()
+    snapshots = []
+
+    def slow_isdir(_path: str) -> bool:
+        probe_started.set()
+        release_probe.wait()
+        return True
+
+    monkeypatch.setattr("app.services.env_vars.os.path.isdir", slow_isdir)
+    service = EnvVarsService(_source(user=[RawEnvVar("PATH", r"C:\One")]))
+
+    def take_snapshot() -> None:
+        try:
+            snapshots.append(service.snapshot())
+        finally:
+            snapshot_finished.set()
+
+    snapshot_thread = Thread(target=take_snapshot, daemon=True)
+    snapshot_thread.start()
+    try:
+        assert probe_started.wait(timeout=1)
+        assert snapshot_finished.wait(timeout=0.8)
+    finally:
+        release_probe.set()
+        snapshot_thread.join(timeout=1)
+
+    assert len(snapshots) == 1
+    assert snapshots[0].scopes[0].variables[0].entries[0].exists is None
 
 
 def test_non_path_variable_keeps_semicolons() -> None:
@@ -249,6 +382,22 @@ def test_windows_source_opens_fixed_argv_without_shell(
     argv, kwargs = calls[0]
     assert argv == list(EDITOR_ARGV)
     assert kwargs["shell"] is False
+
+
+def test_windows_source_opens_path_as_single_shell_free_argument(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    calls: list[tuple[list[str], dict[str, object]]] = []
+
+    def fake_popen(argv: list[str], **kwargs: object) -> None:
+        calls.append((argv, kwargs))
+
+    monkeypatch.setattr("app.repositories.windows_env.subprocess.Popen", fake_popen)
+    path = r"C:\Program Files\Tools & Scripts"
+
+    WindowsEnvSource().open_path(path)
+
+    assert calls == [(["explorer.exe", path], {"shell": False, "close_fds": True})]
 
 
 def test_windows_registry_reads_the_machine_path() -> None:

@@ -16,6 +16,8 @@ from app.schemas.env import (
     EnvSnapshot,
     EnvSourceName,
     OpenEditorResult,
+    OpenPathRequest,
+    OpenPathResult,
     RevealedEnvVariable,
 )
 from app.services.env_vars import EnvVarsService
@@ -63,3 +65,11 @@ async def open_native_editor(
     service: Annotated[EnvVarsService, Depends(get_env_service)],
 ) -> OpenEditorResult:
     return service.open_editor()
+
+
+@router.post("/open-path", response_model=OpenPathResult)
+async def open_environment_path(
+    payload: OpenPathRequest,
+    service: Annotated[EnvVarsService, Depends(get_env_service)],
+) -> OpenPathResult:
+    return service.open_path(payload.path, source=payload.source, distro=payload.distro)
